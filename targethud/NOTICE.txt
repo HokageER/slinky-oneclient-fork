@@ -1,0 +1,7 @@
+Myau-style Target HUD for Slinky.
+Adapted from https://github.com/60124808866/OpenMyau
+Source files: src/main/java/myau/module/modules/TargetHUD.java and util/{RenderUtil,ColorUtil,TeamUtil,TimerUtil}.java.
+Original GPLv3 license is in OPENMYAU-LICENSE. The TargetHUD source snapshot is TargetHUD.upstream.java.txt.
+Changes: Slinky module controls and persistence; Java reflection for MCP/SRG/Badlion mappings; native outgoing attack-packet selection and direct HUD rendering instead of Myau KillAura and event-bus dependencies.
+Visual -> Target HUD. Enable Preview in chat and open chat to preview the layout.
+Position X/Y choose anchors; Offset X/Y and Scale adjust placement. Targets remain visible for 1.5 seconds after an attack, as in the original manual-target path.

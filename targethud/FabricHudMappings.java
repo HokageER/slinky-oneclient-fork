@@ -1,0 +1,61 @@
+package local.slinky.targethud;public final class FabricHudMappings {
+public static final boolean enabled=detect();private static boolean detect(){try{Class.forName("net.minecraft.client.Minecraft").getField("f_28396371");return true;}catch(Exception ignored){return false;}}
+public static String className(String name){switch(name){
+case "net.minecraft.client.gui.Gui":return "net.minecraft.unmapped.C_29058632";
+case "net.minecraft.client.gui.GuiChat":return "net.minecraft.unmapped.C_63704535";
+case "net.minecraft.client.gui.ScaledResolution":return "net.minecraft.unmapped.C_43718703";
+case "net.minecraft.client.Minecraft":return "net.minecraft.client.Minecraft";
+case "net.minecraft.client.renderer.GlStateManager":return "net.minecraft.unmapped.C_37925375";
+case "net.minecraft.entity.EntityLivingBase":return "net.minecraft.unmapped.C_74425583";
+case "net.minecraft.entity.item.EntityArmorStand":return "net.minecraft.unmapped.C_32974152";
+case "net.minecraft.entity.player.EntityPlayer":return "net.minecraft.unmapped.C_40996800";
+case "net.minecraft.util.ResourceLocation":return "net.minecraft.unmapped.C_22168528";
+case "net.minecraft.world.World":return "net.minecraft.unmapped.C_64041439";
+default:return name;}}public static String memberName(String name){switch(name){
+case "field_70128_L":return "f_42219270";
+case "field_70170_p":return "f_94306729";
+case "field_71439_g":return "f_28396371";
+case "field_71441_e":return "f_26407825";
+case "field_71462_r":return "f_70816363";
+case "field_71466_p":return "f_21497584";
+case "field_71474_y":return "f_58088711";
+case "field_74319_N":return "f_06955029";
+case "func_110138_aP":return "m_42484344";
+case "func_110139_bj":return "m_25185826";
+case "func_110143_aJ":return "m_09697920";
+case "func_110434_K":return "m_65924382";
+case "func_110577_a":return "m_69671809";
+case "func_145748_c_":return "m_33641726";
+case "func_147114_u":return "m_55181026";
+case "func_149564_a":return "m_22189017";
+case "func_149565_c":return "m_62746061";
+case "func_150254_d":return "m_42269114";
+case "func_152125_a":return "m_83816474";
+case "func_175064_b":return "m_66924653";
+case "func_175065_a":return "m_11445413";
+case "func_175104_a":return "m_86503790";
+case "func_178837_g":return "m_29959732";
+case "func_179084_k":return "m_72824863";
+case "func_179089_o":return "m_15324905";
+case "func_179090_x":return "m_52015173";
+case "func_179094_E":return "m_55305366";
+case "func_179097_i":return "m_21251773";
+case "func_179098_w":return "m_33736929";
+case "func_179109_b":return "m_36201038";
+case "func_179112_b":return "m_12614319";
+case "func_179117_G":return "m_46595713";
+case "func_179118_c":return "m_34926523";
+case "func_179121_F":return "m_23590488";
+case "func_179126_j":return "m_62426402";
+case "func_179129_p":return "m_96682108";
+case "func_179131_c":return "m_64365553";
+case "func_179141_d":return "m_65692258";
+case "func_179147_l":return "m_94088189";
+case "func_179152_a":return "m_77345436";
+case "func_70005_c_":return "m_98997855";
+case "func_78256_a":return "m_09235706";
+case "func_78326_a":return "m_39119333";
+case "func_78328_b":return "m_16103615";
+case "func_73828_d":return "m_19807489";
+case "func_175156_o":return "m_92598320";
+default:return name;}}}
