@@ -6,6 +6,8 @@
 // module filter was the inverse of the live profiles.cpp load_module_states(); keeping it around only
 // invited a future caller to load the wrong half of the modules. Do not reintroduce it.
 #include "slinky/engine.h"
+#include "slinky/raven_click_gui.h"
+#include "slinky/module_priority.h"
 struct cJSON;
 FN(cJSON *, cjson_parse, (const char *text));                     // cJSON_Parse
 FN(cJSON *, cjson_get_object_item, (const cJSON *object, const char *name));  // cJSON_GetObjectItemCaseSensitive
@@ -79,6 +81,8 @@ extern "C" char *serialize_settings(Mods *mods, void *ctx) {
         Mod *module = mods->data[i];
         if (!save_module_settings(root, module)) goto done;
     }
+    raven_click_gui_store(root);
+    module_priority_store(root);
     {
         cJSON *binds = cjson_add_array_to_object(root, str_profile_binds);
         if (!binds) { out = 0; goto done; }

@@ -11,6 +11,7 @@
 //   clutch_on_late_tick            every tick: pick a block, aim at it, snap back afterwards
 //   clutch_pick_aim_target         helper: aim point on one candidate block and how far we must turn
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
 
 struct Vec3 { double x, y, z; };
 struct BlockPos { int x, y, z; };
@@ -416,7 +417,8 @@ extern "C" void clutch_on_late_tick(Hook *hook) {
     Rot cur = rot_add(get_entity_rotation(ctx->jvm, ctx->player), get_silent_rotation_offset());
 
     bool start_aiming = false;
-    if (should_clutch(ctx, on_ground) && plan_block(ctx, player_box, eye, cur)) {
+    // Below a module that is active in the priority list: no new clutch (it waits, see module_priority.h).
+    if (!priority_blocked(clutch_module_descriptor) && should_clutch(ctx, on_ground) && plan_block(ctx, player_box, eye, cur)) {
         if (clutch_select_blocks_1_switch_2 == 1)
             track_owner(ctx, clutch_module_descriptor, 0);
         else if (clutch_select_blocks_1_switch_2 == 2)
@@ -452,7 +454,7 @@ extern "C" void clutch_on_late_tick(Hook *hook) {
         }
     }
 
-    if (!update_rotation_priority_peak(1000))
+    if (!priority_rotation(clutch_module_descriptor, 1000))
         return;
     clutch_rotating = 1;
     if (clutch_planned)

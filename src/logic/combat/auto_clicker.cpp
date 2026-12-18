@@ -11,6 +11,8 @@
 //   auto_clicker_on_frame          every frame: send presses / releases when they are due
 //   auto_clicker_extra_burst_clicks  helper: occasional bursts of faster clicks
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
+extern "C" char auto_clicker_module_descriptor[];
 
 struct Rot { float yaw, pitch; };
 struct Range { float lo, hi; };
@@ -247,9 +249,13 @@ extern "C" void auto_clicker_on_frame(TickHook *hook) {
             if (!((down | ours) & 1))
                 break;   // the player let go of the button
 
-            // Reasons to stop clicking: release our press, if any.
-            bool cancel = false;
-            if (auto_clicker_hit_type_under_crosshair == 1 && auto_clicker_break_blocks_setting)
+            // Reasons to stop clicking: release our press, if any. A module above it in the priority list
+            // being active is one; otherwise holding the button counts as Auto Clicker being active.
+            bool cancel = priority_blocked(auto_clicker_module_descriptor);
+            if (!cancel)
+                priority_active(auto_clicker_module_descriptor);
+            if (cancel) {
+            } else if (auto_clicker_hit_type_under_crosshair == 1 && auto_clicker_break_blocks_setting)
                 cancel = true;
             else if (auto_clicker_require_weapon_value == 1 && !is_holding_accepted_weapon(ctx->jvm, ctx->player))
                 cancel = true;

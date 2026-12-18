@@ -17,8 +17,9 @@ struct Mgr {
 // The manager lives in a fixed 784-byte block of the data image, so the deferred enable
 // batch cannot be stored inside it; it is file-local instead.
 static const unsigned ORIGINAL_MODULE_COUNT=0x43;
-static const unsigned MODULE_COUNT=ORIGINAL_MODULE_COUNT+1;
+static const unsigned MODULE_COUNT=ORIGINAL_MODULE_COUNT+2;
 extern "C" void *targethud_descriptor();
+extern "C" void *bed_plates_descriptor();
 static Module *deferred_enable[MODULE_COUNT];
 static unsigned long long deferred_enable_n;
 // Same for disables: a batch queued on the main menu still owes its release_owner call.
@@ -308,6 +309,7 @@ extern "C" int create_module_manager(Mgr *manager, void (*setter)(void *mod, int
     if (!manager->mods) return 0x3ed;
     libc_memcpy_alt(manager->mods, ptr_to_aim_assist_module_descriptor, 0x218);
     manager->mods[ORIGINAL_MODULE_COUNT]=(Module *)targethud_descriptor();
+    manager->mods[ORIGINAL_MODULE_COUNT+1]=(Module *)bed_plates_descriptor();
 #pragma clang loop unroll(disable)
     for (unsigned long long i = 0; i != MODULE_COUNT; i++) {
         Module *mod = manager->mods[i];

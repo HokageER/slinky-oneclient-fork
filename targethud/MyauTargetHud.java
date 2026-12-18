@@ -24,26 +24,26 @@ public final class MyauTargetHud {
     private long lastAttack,animationTime;
     private float oldHealth,newHealth,maxHealth;
     private boolean warned;
-    private static Class<?> type(String name)throws Exception{
+    static Class<?> type(String name)throws Exception{
         try{return Class.forName(name);}catch(ClassNotFoundException ex){return Class.forName(MyauMappings.className(name));}
     }
-    private static Method method(Class<?> cls,String srg,String mcp,Class<?>... args)throws Exception {
+    static Method method(Class<?> cls,String srg,String mcp,Class<?>... args)throws Exception {
         String key=cls.getName()+srg+Arrays.toString(args);
         Method m=METHODS.get(key);
         if(m==null){try{m=cls.getMethod(srg,args);}catch(NoSuchMethodException ex){try{m=cls.getMethod(mcp,args);}catch(NoSuchMethodException second){try{m=cls.getMethod(srg.replace("func_","m_"),args);}catch(NoSuchMethodException third){m=cls.getMethod(MyauMappings.memberName(srg),args);}}}METHODS.put(key,m);}
         return m;
     }
-    private static Object call(Object object,String srg,String mcp,Class<?>[] args,Object... values)throws Exception {
+    static Object call(Object object,String srg,String mcp,Class<?>[] args,Object... values)throws Exception {
         Class<?> cls=object instanceof Class?(Class<?>)object:object.getClass();
         return method(cls,srg,mcp,args).invoke(object instanceof Class?null:object,values);
     }
-    private static Object field(Object object,String srg,String mcp)throws Exception {
+    static Object field(Object object,String srg,String mcp)throws Exception {
         String key=object.getClass().getName()+srg;Field f=FIELDS.get(key);
         if(f==null){try{f=object.getClass().getField(srg);}catch(NoSuchFieldException ex){try{f=object.getClass().getField(mcp);}catch(NoSuchFieldException second){try{f=object.getClass().getField(srg.replace("field_","f_"));}catch(NoSuchFieldException third){f=object.getClass().getField(MyauMappings.memberName(srg));}}}FIELDS.put(key,f);}
         return f.get(object);
     }
-    private static final Class<?>[] NONE=new Class<?>[0],FLOAT={float.class},INT={int.class},STRING={String.class};
-    private static float number(Object object,String srg,String mcp)throws Exception{return ((Number)call(object,srg,mcp,NONE)).floatValue();}
+    static final Class<?>[] NONE=new Class<?>[0],FLOAT={float.class},INT={int.class},STRING={String.class};
+    static float number(Object object,String srg,String mcp)throws Exception{return ((Number)call(object,srg,mcp,NONE)).floatValue();}
     private static void gl(String srg,String mcp)throws Exception{call(type("net.minecraft.client.renderer.GlStateManager"),srg,mcp,NONE);}
     private static void color(int argb)throws Exception {
         call(type("net.minecraft.client.renderer.GlStateManager"),"func_179131_c","color",new Class<?>[]{float.class,float.class,float.class,float.class},
@@ -68,8 +68,8 @@ public final class MyauTargetHud {
         GL11.glVertex2f(0,0);GL11.glVertex2f(width,0);GL11.glVertex2f(0,27);GL11.glVertex2f(width,27);GL11.glEnd();
         GL11.glDisable(GL11.GL_LINE_SMOOTH);GL11.glLineWidth(2);
     }
-    private static int width(Object font,String text)throws Exception{return ((Number)call(font,"func_78256_a","getStringWidth",STRING,text)).intValue();}
-    private static void text(Object font,String text,float x,float y,int color,boolean shadow)throws Exception {
+    static int width(Object font,String text)throws Exception{return ((Number)call(font,"func_78256_a","getStringWidth",STRING,text)).intValue();}
+    static void text(Object font,String text,float x,float y,int color,boolean shadow)throws Exception {
         call(font,"func_175065_a","drawString",new Class<?>[]{String.class,float.class,float.class,int.class,boolean.class},text,x,y,color,shadow);
     }
     public static synchronized void install(){if(listener==null){listener=new MyauTargetHud();failure=null;}}
@@ -82,9 +82,16 @@ public final class MyauTargetHud {
     private void clear(){lastTarget=null;target=null;headTexture=null;lastWorld=null;lastAttack=0;}
     public static void attackPacket(Object packet){
         if((flags&1)==0)return;
-        try{
-            if("ATTACK".equals(((Enum<?>)call(packet,"func_149565_c","getAction",NONE)).name()))pendingAttack=packet;
-        }catch(Exception ignored){}
+        if(isAttack(packet))pendingAttack=packet;
+    }
+    static boolean isAttack(Object packet){
+        try{return "ATTACK".equals(((Enum<?>)call(packet,"func_149565_c","getAction",NONE)).name());}catch(Exception ignored){return false;}
+    }
+    /** The entity an attack packet hits, or null when it is not a living one. */
+    static Object attacked(Object packet,Object world)throws Exception{
+        Object entity=call(packet,"func_149564_a","getEntityFromWorld",new Class<?>[]{type("net.minecraft.world.World")},world);
+        return entity!=null&&type("net.minecraft.entity.EntityLivingBase").isInstance(entity)
+            &&!type("net.minecraft.entity.item.EntityArmorStand").isInstance(entity)?entity:null;
     }
     private void warn(Exception ex){failure=ex.toString();if(!warned){warned=true;System.err.println("[Slinky TargetHUD] "+ex.toString());}}
     public static void renderFrame(Object mc){
@@ -101,9 +108,8 @@ public final class MyauTargetHud {
             if(lastWorld!=world){clear();lastWorld=world;}
             Object packet=pendingAttack;pendingAttack=null;
             if(packet!=null){
-                Object entity=call(packet,"func_149564_a","getEntityFromWorld",new Class<?>[]{type("net.minecraft.world.World")},world);
-                if(entity!=null&&type("net.minecraft.entity.EntityLivingBase").isInstance(entity)
-                        &&!type("net.minecraft.entity.item.EntityArmorStand").isInstance(entity)){lastTarget=entity;lastAttack=System.currentTimeMillis();}
+                Object entity=attacked(packet,world);
+                if(entity!=null){lastTarget=entity;lastAttack=System.currentTimeMillis();}
             }
             Object previous=target;target=null;
             long now=System.currentTimeMillis();

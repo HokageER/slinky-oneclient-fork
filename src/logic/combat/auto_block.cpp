@@ -6,8 +6,9 @@
 // ticks, with "lag_chance". "fake_block_animation" makes the sword look blocked on your
 // screen even when it is not.
 //
-// Callbacks (descriptor slots +0x48 / +0x78 / +0x98 / +0x128 / +0x168):
+// Callbacks (descriptor slots +0x48 / +0x68 / +0x78 / +0x98 / +0x128 / +0x168):
 //   auto_block_on_tick         every tick: block / unblock
+//   auto_block_on_packet_received  every incoming packet (Raven B4 style: its knockback)
 //   auto_block_on_packet_sent  every outgoing packet: hold it while lagging
 //   auto_block_on_toggle       module switched off: give the use key back
 //   auto_block_on_attack       before an attack
@@ -28,7 +29,7 @@ struct EvHook {
     unsigned char on;    // +0x18 1 = switched on
 };
 
-struct PktHook { char padding_00[0x24]; int verdict; };   // +0x24 set to 1 to hold the packet
+struct PktHook { char padding_00[8]; void *jvm; void *packet; char padding_18[0xc]; int verdict; };   // +0x24 set to 1 to hold the packet
 struct Mouse { unsigned char padding_00, lmb, rmb; };      // Ctx::key_state_table: +1 left, +2 right button held
 
 // ---- settings ----
@@ -76,6 +77,16 @@ FN(int, java_get_entity_ticks_existed, (void *jvm, void *entity));
 FN(int, java_get_entity_living_base_last_attacker_time, (void *jvm, void *entity_living_base));   // tick of our last attack
 FN(int, java_get_entity_entity_id, (void *jvm, void *entity));
 
+// The "Raven B4" style (auto_block_raven.cpp).
+extern "C" bool raven_auto_block_selected();
+extern "C" void raven_auto_block_tick(Ctx *ctx);
+extern "C" bool raven_auto_block_packet(void *jvm, void *packet);
+extern "C" void raven_auto_block_left_click();
+extern "C" void raven_auto_block_post_motion(Ctx *ctx);
+extern "C" void raven_auto_block_received(void *jvm, void *packet);
+extern "C" void raven_auto_block_stop(Ctx *ctx);
+static bool raven_style_last;
+
 // Round a tick count randomly: 2.3 gives 3 with a 30% chance, else 2.
 static int random_round(float value) {
     int whole = (int)value;
@@ -104,6 +115,25 @@ extern "C" void auto_block_on_tick(Hook *hook) {
         if (ctx->player && !java_call_entity_player_is_using_item(ctx->jvm, ctx->player))
             java_set_entity_player_item_in_use_count(ctx->jvm, ctx->player, 0);
         auto_block_animation_started = 0;
+    }
+
+    // Switching styles hands everything back first, so neither leaves the use key held or packets waiting.
+    bool raven = raven_auto_block_selected();
+    if (raven != raven_style_last) {
+        raven_style_last = raven;
+        if (raven) {
+            if (auto_block_use_key_forced == 1 && ctx->in_game) {
+                void *key = use_key(ctx);
+                java_set_key_binding_pressed(ctx->jvm, key, java_get_key_binding_key_code(ctx->jvm, key));
+            }
+            auto_block_use_key_forced = auto_block_blocking = 0;
+            auto_block_right_mouse_required = 0;
+            stop_lagging();
+        } else raven_auto_block_stop(ctx);
+    }
+    if (raven) {
+        raven_auto_block_tick(ctx);
+        return;
     }
     if (auto_block_re_block_cooldown != 0)
         auto_block_re_block_cooldown -= 1;
@@ -240,12 +270,25 @@ bookkeeping:
 }
 
 extern "C" void auto_block_on_packet_sent(PktHook *hook) {
+    if (raven_auto_block_selected()) {
+        if (raven_auto_block_packet(hook->jvm, hook->packet)) hook->verdict = 1;
+        return;
+    }
     if (__atomic_load_n(&auto_block_lag_ticks_left, __ATOMIC_SEQ_CST) != 0)
         hook->verdict = 1;
 }
 
+// Every incoming packet (network thread). Only the Raven B4 style listens: B4's onKnockback.
+extern "C" void auto_block_on_packet_received(PktHook *hook) {
+    if (hook->verdict == 0 && raven_auto_block_selected()) raven_auto_block_received(hook->jvm, hook->packet);
+}
+
 // On disable: stop blocking and give the use key back.
 extern "C" void auto_block_on_toggle(EvHook *hook) {
+    if (hook->ev == auto_block_module_descriptor && !hook->on && raven_auto_block_selected()) {
+        raven_auto_block_stop(hook->ctx);
+        return;
+    }
     if (hook->ev != auto_block_module_descriptor || hook->on || !(auto_block_blocking & 1))
         return;
     if (auto_block_use_key_forced == 1) {
@@ -259,6 +302,10 @@ extern "C" void auto_block_on_toggle(EvHook *hook) {
 }
 
 extern "C" void auto_block_on_attack(AttackHook *hook) {
+    if (raven_auto_block_selected()) {                     // phase 1: clickMouse, a left click
+        if (hook->phase == 1) raven_auto_block_left_click();
+        return;
+    }
     if (hook->phase != 0)
         return;
     void *jvm = hook->ctx->jvm;
@@ -271,6 +318,10 @@ extern "C" void auto_block_on_attack(AttackHook *hook) {
 
 // Fake block animation: count the item use counter down so the sword is drawn blocking.
 extern "C" void auto_block_on_late_tick(Hook *hook) {
+    if (raven_auto_block_selected()) {                     // Raven B4: its onPostMotion, after the movement packet
+        raven_auto_block_post_motion(hook->ctx);
+        return;
+    }
     if (!auto_block_fake_animation_this_tick) {
         auto_block_animation_counter = 72000;   // a sword's full use duration
         return;

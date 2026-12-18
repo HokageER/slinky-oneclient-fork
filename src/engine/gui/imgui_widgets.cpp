@@ -1,6 +1,7 @@
 #include "slinky/fabric.h"
 // 0xd000: ImGui widget wrappers (mark profile dirty on change), bounded string builder
 #include "slinky/engine.h"
+#include "slinky/raven_click_gui.h"
 #include <stdarg.h>
 FN(void, set_profile_dirty, (unsigned char v));
 FN(unsigned char, draw_dropdown_row, (void *gui, void *window, void *label, void *setting, int count, void *names, void *value, unsigned char optional));
@@ -11,11 +12,13 @@ FN(unsigned char, draw_list_editor_row, (void *gui, void *window, void *label, v
 // enum setting: label, option count, option names, current value (+ saved copy); `optional` adds a "none" entry with a clear cross
 struct DropdownSetting { char padding_00[0x18]; void *label; int count; int padding_24; void *names; char value_and_saved[8]; unsigned char optional; };
 extern "C" void widget_enum(void *window, void *gui, DropdownSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_CHOICE, setting)) return;
     if (draw_dropdown_row(gui, window, setting->label, setting, setting->count, setting->names, setting->value_and_saved, setting->optional)) set_profile_dirty(1);
 }
 // colour setting: label, then the colour (current + saved)
 struct ColorSetting { void *label; char color[8]; };
 extern "C" void widget_color(void *window, void *gui, ColorSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_COLOUR, setting)) return;
     if (draw_color_swatch_row(gui, window, setting->label, setting->color)) set_profile_dirty(1);
 }
 // list setting: label, "add" popup title and character filter, entry kind (0 names, 1 names + colour), list callbacks,
@@ -25,6 +28,7 @@ struct ListSetting {
     void (*get_candidates)(void **items, void **count); unsigned char changed;
 };
 extern "C" void widget_items(void *window, void *gui, ListSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_LIST, setting)) return;
     void *candidates = 0, *candidate_count = 0;
     if (setting->get_candidates) setting->get_candidates(&candidates, &candidate_count);
     if (draw_list_editor_row(gui, window, setting->label, setting->popup_title, setting->char_filter, setting->kind, setting->list_ops, candidates, candidate_count)) {

@@ -36,7 +36,12 @@ D(auto_block_range_setting); // setting num "range"
 D(auto_block_lag_flush_attack_setting); // setting bool "lag_flush_attack"
 D(auto_block_lag_reblock_setting); // setting bool "lag_reblock"
 
+// The "Raven B4" style (auto_block_raven.cpp): its style choice and settings.
+extern "C" bool raven_auto_block_gui(void *gui, void *window);
+extern "C" void raven_auto_block_register(void *module);
+
 extern "C" void auto_block_gui(void *gui, void *window) {
+    if (raven_auto_block_gui(gui, window)) return;
     W_label(gui, window, str_main_in_auto_block);
     W_slider(window, gui, auto_block_range_setting);
     W_slider(window, gui, auto_block_max_hurt_time_setting);
@@ -70,4 +75,5 @@ extern "C" void auto_block_register(void *module) {
     R_bool(module, str_require_left_mouse_pressed, auto_block_require_left_mouse_pressed_setting);
     R_bool(module, str_require_right_mouse_pressed, auto_block_require_right_mouse_pressed_setting);
     R_bool(module, str_require_damage, auto_block_require_damage_setting);
+    raven_auto_block_register(module);
 }

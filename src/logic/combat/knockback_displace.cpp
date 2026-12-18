@@ -13,6 +13,8 @@
 //   knockback_displace_on_late_tick        every tick: turn back, bookkeeping
 //   knockback_displace_direction           helper: -1 = left, +1 = right
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
+extern "C" char knockback_displace_module_descriptor[];
 
 struct Rot { float yaw, pitch; };
 struct Range { float lo, hi; };
@@ -125,7 +127,7 @@ extern "C" void knockback_displace_on_attack(AttackHook *hook) {
     if (knockback_displace_require_facing_away_value == 1 && !yaw_diff_check(ctx, rotation, target))
         return;
     int direction = knockback_displace_direction();
-    if (!direction || !update_rotation_priority_peak(200))
+    if (!direction || !priority_rotation(knockback_displace_module_descriptor, 200))
         return;
 
     // Turn sideways: "angle" minus 0..10 degrees, and pitch 10..20 degrees up or down at random.
@@ -166,7 +168,7 @@ extern "C" void knockback_displace_on_late_tick(Hook *hook) {
             knockback_displace_last_strafe_sign = sign;
 
         // We turned last tick: turn back, and click again (the attack that was cancelled).
-        if (knockback_displace_displacing_this_tick == 1 && update_rotation_priority_peak(200)) {
+        if (knockback_displace_displacing_this_tick == 1 && priority_rotation(knockback_displace_module_descriptor, 200)) {
             Rot now = rot_add(get_entity_rotation(ctx->jvm, ctx->player), get_silent_rotation_offset());
             apply_silent_rotation(rot_sub(knockback_displace_rotation_before_displacement, now));
             set_rotation_active(ctx->jvm, ctx->player, 0);

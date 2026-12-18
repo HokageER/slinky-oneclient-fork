@@ -258,28 +258,42 @@ extern "C" void java_call_static_mouse_set_grabbed(Jvm *jvm, bool grab) {
 extern "C" void java_call_static_mouse_set_cursor_position(Jvm *jvm, int x, int y) {
     JCALL2(jvm, CallStaticVoidMethod, (jclass)ids->Mouse, (jmethodID)ids->Mouse_setCursorPosition, x, y);
 }
+// Is any screen open? (get_current_screen only reports inventories.)
+extern "C" bool java_minecraft_has_screen(Jvm *jvm, jobject minecraft) {
+    jobject screen = JCALL(jvm, GetObjectField, minecraft, (jfieldID)ids->Minecraft_currentScreen);
+    if (!screen) return false;
+    JNI(jvm)->DeleteLocalRef(jvm->env, screen);
+    return true;
+}
 // Minecraft.setIngameFocus(): bails out unless the window is active, then sets
 // inGameHasFocus, calls MouseHelper.grabMouse() and closes the open screen. That is the whole
 // teardown the GUI close needs. Mouse.setGrabbed(true) on its own leaves inGameHasFocus false,
 // so the game keeps treating the window as unfocused and the cursor stays free.
 // Every naming scheme the client may run under is tried: MCP, SRG, Mojang (what Lunar and other
-// modern remappers use) and the official obfuscated name.
-extern "C" void java_call_minecraft_set_ingame_focus(Jvm *jvm, jobject minecraft) {
+// modern remappers use) and the official obfuscated name. OneClient's Fabric runtime has its own
+// names, which fabric_get_method finds from the obfuscated one.
+// Returns false when the method does not exist under any name.
+extern "C" bool java_call_minecraft_set_ingame_focus(Jvm *jvm, jobject minecraft) {
     static jmethodID cached;
     jmethodID id = cached;
     if (!id) {
         static const char *const names[] = {
             "setIngameFocus", "func_71381_h", "f_71381_h", "n",
         };
+        if (fabric_active()) {
+            id = fabric_get_method(jvm->env, (jclass)jvm->ids->Minecraft, "n", "()V");
+            if (!id) JNI(jvm)->ExceptionClear(jvm->env);
+        }
         for (unsigned i = 0; i < sizeof names / sizeof names[0] && !id; i++) {
             id = JNI(jvm)->GetMethodID(jvm->env, (jclass)jvm->ids->Minecraft, names[i], "()V");
             if (!id) JNI(jvm)->ExceptionClear(jvm->env);
         }
         if (!id)
-            return;
+            return false;
         cached = id;
     }
     JCALL1(jvm, CallVoidMethod, minecraft, id);
+    return true;
 }
 extern "C" void keyboard_send_key(Jvm *jvm, jobject object, unsigned short c, int k) {
     JCALL1(jvm, CallVoidMethod, object, (jmethodID)ids->GuiScreen_keyTyped, (int)c, k);

@@ -117,6 +117,7 @@ static bool java9_or_newer(JNIEnv *env) {
 }
 
 // Install the hooks: 0 or an error (JNI/loader errors as the client defines them, 12000 + jvmtiError)
+extern "C" int retransform_guard_check();       // retransform_guard.cpp
 extern "C" int install_class_hooks(Jvm *jvm, JvmtiTable **jvmti) {
     if (!jvm || !jvm->ids) {
         slinky_logf("classhooks: install called with bad jvm=%p ids=%p", jvm, jvm ? jvm->ids : 0);
@@ -124,6 +125,8 @@ extern "C" int install_class_hooks(Jvm *jvm, JvmtiTable **jvmti) {
     }
     slinky_logf("classhooks: install jvm=%p ids=%p env=%p jvmti=%p installed=%d", jvm, jvm->ids, jvm->env, jvmti, (int)classfile_hooks_1_while_hooks_are_installed);
     if (classfile_hooks_1_while_hooks_are_installed) return 0;
+    // Before anything is defined or retransformed: an install the JVM could not finish (or undo) must not start.
+    if (int guard = retransform_guard_check()) return guard;
     JNIEnv *env = jvm->env;
     JIds *ids = jvm->ids;
     // Build the per-class hook records before the ClassFileLoadHook is enabled: the callback matches a

@@ -17,7 +17,7 @@ struct Key { unsigned long long hi, lo, seen, padding_18; };   // 0x20 bytes
 struct Entry { char padding_00[0x10]; long long seen; };        // a table entry (same layout)
 
 // A notification for the GUI ("friend added" / "friend removed").
-struct Notice { int kind; int padding_04; unsigned char added; char rest[0x3f]; };   // 0x48 bytes
+struct Notice { int kind; int padding_04; unsigned char added; char padding_09[7]; const char *name; char rest[0x30]; };   // 0x48 bytes
 enum { NOTICE_FRIEND = 0x13 };
 
 struct EvHook {
@@ -40,6 +40,7 @@ FN(void *, get_minecraft, (void *jvm));
 FN(void *, java_get_minecraft_object_mouse_over, (void *jvm, void *minecraft));
 FN(void *, java_get_moving_object_position_entity_hit, (void *jvm, void *moving_object_position));
 FN(void *, java_jni_is_instance_of_entity_other_player_mp, (void *jvm, void *candidate));   // the entity as a player, or null
+FN(void *, java_call_entity_get_command_sender_name, (void *jvm, void *entity));              // the name, as a jstring
 FN(void *, java_get_entity_uuid, (void *jvm, void *entity));
 FN(unsigned long long, java_jni_call_long_method_uuid_get_most_significant_bits, (void *jvm, void *uuid));
 FN(unsigned long long, java_jni_call_long_method_uuid_get_least_significant_bits, (void *jvm, void *uuid));
@@ -100,7 +101,13 @@ extern "C" void friends_on_middle_click_add(void *jvm, void *mgr) {
         notice.added = 1;
         sorted_insert(&friend_set_friend_table, 0x20, friend_set_table_meta, &key, (void *)compare_friend_key);
     }
+    JNIEnv *env = ((Jvm *)jvm)->env;
+    jstring name = (jstring)java_call_entity_get_command_sender_name(jvm, player);
+    const char *text = name ? (*env)->GetStringUTFChars(env, name, nullptr) : nullptr;
+    notice.name = text;                                  // valid during the dispatch only
     dispatch_event(mgr, &notice);
+    if (text)
+        (*env)->ReleaseStringUTFChars(env, name, text);
 }
 
 // Every tick: tag the friends in the world.

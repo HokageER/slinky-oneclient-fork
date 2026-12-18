@@ -1,6 +1,7 @@
 // GUI: controls - sliders, ranges, numeric fields, key pickers.
 #include "slinky/engine.h"
 #include "slinky/gui_state.h"
+#include "slinky/slider_typing.h"
 
 FN(void *, libc_memcpy, (void *dest, const void *src, unsigned long long n));
 FN(unsigned long long, libc_strlen, (const char *str));
@@ -15,7 +16,7 @@ extern "C" void set_slider_text(char *o, void *, const char *src, int a, int b) 
     f[1] = (float)b;
 }
 
-// ---- slider: drag along the track or type a value (after a double click), rounded to step, clamped ----
+// ---- slider: drag along the track or type a value (after Ctrl + click), rounded to step, clamped ----
 struct R16g { float x, y, w, h; };
 FN(unsigned char, clicked_inside_r_frame, (GuiState *gui, R16g r));
 FN(void, start_dragging_item_b, (GuiState *gui, void *item, void *other_object));
@@ -29,7 +30,10 @@ extern "C" unsigned char draw_slider_track(GuiState *gui, const R16g *track, con
                                   float scale, unsigned char *active, float *val) {
     if (clicked_inside_r_frame(gui, *hit)) {
         *active = 1;
-        if (gui->numeric_drag_enabled == 1) start_dragging_item_b(gui, (void *)numeric_text_filter, val);
+        if (gui->numeric_drag_enabled == 1) {
+            start_dragging_item_b(gui, (void *)numeric_text_filter, val);
+            gui->edit_wants_value = 1;                 // slider_value_text knows the format
+        }
     } else if (gui->click_capture == 0 && !dragged_item_is(gui, val)) {
         *active = 0;
     }
@@ -39,6 +43,8 @@ extern "C" unsigned char draw_slider_track(GuiState *gui, const R16g *track, con
     if (dragged_item_is(gui, val)) {
         const char *s = take_dragged_item(gui);
         if (!s) return a;
+        *active = 0;                                   // done, even with the button still down
+        gui->click_capture = 0;
         int neg = *s == '-';
         const char *p = s + neg;
         int sign = -neg | 1;
@@ -98,12 +104,18 @@ extern "C" const float row_height_20_in_gui_controls, colour_level_0_866667_in_g
 extern "C" const double factor_0_5_in_gui_controls, offset_neg_2_in_gui_controls, divisor_0_1_in_gui_controls_a;
 extern "C" const char fmt_float_2dp[], fmt_float_2dp_float_2dp[];   // "%0.2f", "%0.2f - %0.2f"
 extern "C" char value_label_buffer[], range_label_buffer[];
-static inline __attribute__((always_inline)) const char *val_text(GuiState *gui, float *item, const char *fmt, float scale) {
-    if (dragged_item_is(gui, item)) return gui->edit_text;
+// The tooltip of a slider: its value, or the text while one is typed. An empty text shows the value.
+extern "C" const char *slider_value_text(GuiState *gui, float *item, const char *fmt, float scale) {
     float x = *item;
     float s = scale != 0.0f ? scale * x : x;
     libc_snprintf(value_label_buffer, 0x40, fmt ? fmt : fmt_float_2dp, (double)s);
-    return value_label_buffer;
+    if (!dragged_item_is(gui, item)) return value_label_buffer;
+    if (gui->edit_wants_value) {
+        slider_typing_number(gui->edit_text, sizeof gui->edit_text, value_label_buffer);
+        gui->edit_wants_value = 0;
+        gui->edit_replace = 1;
+    }
+    return gui->edit_text[0] ? gui->edit_text : value_label_buffer;
 }
 extern "C" bool draw_range_slider_row(GuiState *gui, GW14 *window, const char *label, const char *fmt, const char *rfmt, RAnim *an, float lo,
                          float hi, float step, float scale, float *vlo, float *vhi) {
@@ -154,14 +166,14 @@ extern "C" bool draw_range_slider_row(GuiState *gui, GW14 *window, const char *l
     bool changed;
     if (draw_slider_track_local(gui, track, hl, lo, hi, step, scale, &an->low_knob_active, vlo)) {
         if (*vlo > *vhi) *vhi = *vlo;
-        text = val_text(gui, vlo, fmt, scale);
+        text = slider_value_text(gui, vlo, fmt, scale);
         tx = (int)a;
-        changed = true;
+        changed = !dragged_item_is(gui, vlo);
     } else if (draw_slider_track_local(gui, track, hh, lo, hi, step, scale, &an->high_knob_active, vhi)) {
         if (*vlo > *vhi) *vlo = *vhi;
-        text = val_text(gui, vhi, fmt, scale);
+        text = slider_value_text(gui, vhi, fmt, scale);
         tx = (int)b;
-        changed = true;
+        changed = !dragged_item_is(gui, vhi);
     } else {
         if (!mouse_over_rect_r(gui, r)) return false;
         if (gui->click_capture == 1 && !an->low_knob_active && an->high_knob_active != 1) return false;

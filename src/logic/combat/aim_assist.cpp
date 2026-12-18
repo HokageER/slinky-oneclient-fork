@@ -14,6 +14,7 @@
 //   aim_assist_apply_frame_rotation  helper: one frame of turning (deadzone, speed, randomness)
 //   aim_assist_test_entity_updating  helper: check one player, and keep it if it is the best so far
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
 #include "slinky/jids.h"
 
 struct Vec3 { double x, y, z; };
@@ -348,7 +349,7 @@ extern "C" void aim_assist_frame(FrameEvt *h) {
         if (aim_assist_aiming != 1)
             return;
         // No target any more: hand the rotation back by turning to where the player looks.
-        if (!is_silent_rotation_active() || !update_rotation_priority_peak(100)) {
+        if (!is_silent_rotation_active() || !priority_rotation(aim_assist_module_descriptor, 100)) {
             aim_assist_aiming = 0;
             return;
         }
@@ -360,7 +361,7 @@ extern "C" void aim_assist_frame(FrameEvt *h) {
         return;
     }
 
-    if (!update_rotation_priority_peak(100))
+    if (!priority_rotation(aim_assist_module_descriptor, 100))
         return;
     if (!aim_assist_aiming && aim_assist_mode == 3)
         aim_assist_aiming = 1;

@@ -49,7 +49,9 @@ struct GuiState {
     void *edit_char_filter;                // 0x3e0  per-character filter of the text field
     void *edit_filter_arg;                 // 0x3e8
     unsigned char edit_confirmed;          // 0x3f0
-    char pad_3f1[7];
+    unsigned char edit_wants_value;        // 0x3f1  a slider was just Ctrl-clicked: fill in its current value
+    unsigned char edit_replace;            // 0x3f2  that value is untouched: the first typed character replaces it
+    char pad_3f3[5];
     union {
         long long popup_kind;              // 0x3f8  0 none, 1 callback, 2 colour picker, 3 confirm, 4 list picker
         int popup_kind_i;
@@ -95,7 +97,7 @@ struct GuiState {
     float row_height;                      // 0x4c4
     unsigned char click_capture;           // 0x4c8
     unsigned char click_consumed;          // 0x4c9
-    unsigned char numeric_drag_enabled;    // 0x4ca
+    unsigned char numeric_drag_enabled;    // 0x4ca  Ctrl was down at the last left click
     unsigned char unload_requested;        // 0x4cb
     unsigned char card_layout_mode;        // 0x4cc
     unsigned char wide_layout;             // 0x4cd

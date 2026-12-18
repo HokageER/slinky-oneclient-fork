@@ -1,6 +1,7 @@
 // GUI: text rendering helpers - labels, wrapped descriptions, numeric filters.
 #include "slinky/engine.h"
 #include "slinky/gui_state.h"
+#include "slinky/raven_click_gui.h"
 
 FN(unsigned long long, libc_strlen, (const char *str));
 // file-name text filter: printable, no slashes, max 15 chars
@@ -24,6 +25,7 @@ FN(void, nvg_FontSize, (void *nvg, float f));
 FN(float, draw_text, (void *window, R16c r, int a, int b, void *x));
 extern "C" const float row_height_19, gui_section_label_top_margin, gui_section_label_grey_level, font_size_15_in_gui_text_a;
 extern "C" float draw_section_label(const void *src, void **window, void *other_object) {
+    if (raven_click_gui_collect(RAVEN_LABEL, other_object)) return 0;
     void *nvg = window[0];
     R16c r = add_cell(src, row_height_19);
     r.y += gui_section_label_top_margin;
@@ -299,6 +301,7 @@ extern "C" const float row_height_20_in_gui_text_a, colour_level_0_866667_in_gui
 extern "C" const double factor_0_5_in_gui_text, offset_neg_2, divisor_0_1_in_gui_text_a;
 extern "C" const char fmt_float_2dp[];   // "%0.2f"
 extern "C" char value_label_buffer[];
+FN(const char *, slider_value_text, (GuiState *gui, float *item, const char *fmt, float scale));
 extern "C" unsigned char draw_slider_row(GuiState *gui, WT2 *window, const char *label, const char *fmt, SAnim *active, float lo, float hi,
                                   float step, float scale, float *val) {
     void *nvg = window->ig;
@@ -336,15 +339,8 @@ extern "C" unsigned char draw_slider_row(GuiState *gui, WT2 *window, const char 
         R16c h2 = r;
         if (!mouse_over_rect_r(gui, &h2) || gui->click_capture) return res;
     }
-    const char *text;
-    if (dragged_item_is(gui, val)) {
-        text = gui->edit_text;
-    } else {
-        float v = *val;
-        float shown = scale != 0.0f ? scale * v : v;
-        text = value_label_buffer;
-        libc_snprintf(value_label_buffer, 0x40, fmt ? fmt : fmt_float_2dp, (double)shown);
-    }
+    const char *text = slider_value_text(gui, val, fmt, scale);
+    if (dragged_item_is(gui, val)) res = 0;                 // typing has not changed the value yet
     gui->toast_visible = 1;
     unsigned long long tn = libc_strlen(text);
     if (tn > 0x65) tn = 0x65;

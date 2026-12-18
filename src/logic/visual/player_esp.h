@@ -4,6 +4,7 @@
 // implementation: src/logic/visual/player_esp.cpp
 #pragma once
 #include "slinky/api.h"
+#include "raven_player_esp.h"
 
 S(str_main_in_player_esp); // "Main"
 S(str_customization); // "Customization"
@@ -43,6 +44,8 @@ D(player_esp_color_mode_setting);                            // setting enum "co
 extern "C" unsigned player_esp_color_mode;      // current value of setting "color_mode" (+0x30)
 
 extern "C" void player_esp_gui(void *gui, void *window) {
+    if (raven_player_esp_gui(gui, window))     // Style: Raven has its own settings
+        return;
     W_label(gui, window, str_main_in_player_esp);
     W_slider(window, gui, player_esp_range_setting);
     W_bool(window, gui, player_esp_hide_friendlies_setting);
@@ -67,6 +70,7 @@ extern "C" void player_esp_gui(void *gui, void *window) {
 }
 
 extern "C" void player_esp_register(void *module) {
+    raven_player_esp_register(module);
     R_enum(module, str_mode_in_player_esp, player_esp_mode_setting);
     R_num(module, str_range_in_player_esp, player_esp_range_setting);
     R_bool(module, str_hide_friendlies_in_player_esp, player_esp_hide_friendlies_setting);
@@ -83,6 +87,9 @@ extern "C" void player_esp_register(void *module) {
 }
 
 extern "C" void player_esp_status(void *self) {
-    log_fmt(self, 0x20, str_s_in_player_esp, ((const char **)player_esp_enum_option_labels_1)[player_esp_mode]);
+    if (raven_player_esp_active())
+        log_fmt(self, 0x20, str_s_in_player_esp, raven_player_esp_suffix());
+    else
+        log_fmt(self, 0x20, str_s_in_player_esp, ((const char **)player_esp_enum_option_labels_1)[player_esp_mode]);
 
 }

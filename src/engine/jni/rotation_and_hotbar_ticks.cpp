@@ -1,6 +1,7 @@
 // 0x2a000: rotation save/restore, hotbar slot switching, tagged-float entity flags, small id sets
 // cflags: /Ob1 /clang:-fno-slp-vectorize
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
 #include "slinky/jcall.h"
 
 struct F2 { float a, b; };
@@ -62,12 +63,18 @@ extern "C" void tick_post_frame(Jvm **jj, GRef *g) {
     if (g->ref) JNI(*jj)->DeleteGlobalRef((*jj)->env, g->ref);
     g->ref = nullptr;
 }
-// claim / release the hotbar for a module
+// claim / release the hotbar for a module. With a priority list of the player's (module_priority.h): not while a
+// module above it is active, and it takes the hotbar over from a module below it.
 extern "C" bool claim_release_hotbar_module(void *owner) {
     void *cur = rotation_hotbar_slot_owner;
-    if (cur == owner) return true;
-    if (cur) return false;
+    if (cur == owner) {
+        priority_active(owner);
+        return true;
+    }
+    if (priority_blocked(owner)) return false;
+    if (cur && !priority_outranks(owner, cur)) return false;
     rotation_hotbar_slot_owner = owner;
+    priority_active(owner);
     return true;
 }
 extern "C" void release_owner(void *owner) {

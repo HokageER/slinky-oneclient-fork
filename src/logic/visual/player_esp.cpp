@@ -1,4 +1,5 @@
-// Player ESP - draw boxes around players through walls, with health bars.
+// Player ESP - draw boxes around players through walls, with health bars. This is the Default style; the Raven
+// style is in raven_player_esp.cpp and takes over the callbacks below while it is chosen.
 //
 // Every tick the module collects the players within "range" (at most 100; bots, and with
 // "hide_friendlies" friends/teammates, are skipped), with their colour (team colour, or
@@ -12,6 +13,7 @@
 //   player_esp_render_mode_0  every frame (screen): 2D boxes
 #include "slinky/engine.h"
 #include "slinky/jids.h"
+#include "raven_player_esp.h"
 
 
 struct Vec3 { double x, y, z; };
@@ -109,6 +111,11 @@ static void hurt_tint(Player *p, float partial, float cap, float scale, float on
 extern "C" void player_esp_tick(TickEvt *h) {
     Ctx *ctx = h->ctx;
     player_esp_target_count = 0;
+    if (raven_player_esp_active()) {          // Style: Raven draws instead
+        raven_player_esp_tick(ctx);
+        if (raven_player_esp_active())
+            return;
+    }
     if (!ctx->world)
         return;
     Vec3 position = java_get_entity_pos_x(ctx->jvm, ctx->player);
@@ -158,6 +165,10 @@ extern "C" void player_esp_tick(TickEvt *h) {
 }
 
 extern "C" void player_esp_render_mode_1(Render3d *h) {
+    if (raven_player_esp_active()) {
+        raven_player_esp_render(h->ctx, &h->cam.x, h->partial);
+        return;
+    }
     if (!player_esp_target_count || player_esp_mode != 1)
         return;
     (*ptr_to_pGlEnable)(0xbe2);   // GL_BLEND
@@ -194,6 +205,8 @@ extern "C" void player_esp_render_mode_1(Render3d *h) {
 }
 
 extern "C" void player_esp_render_mode_0(Render2d *h) {
+    if (raven_player_esp_active())
+        return;
     if (!player_esp_target_count || player_esp_mode != 0)
         return;
     (*ptr_to_pGlEnable)(0xbe2);   // GL_BLEND

@@ -11,6 +11,7 @@
 //   blink_on_toggle           switched on: start the timer
 //   blink_on_attack           left / right click: switch off when clicking a block
 #include "slinky/engine.h"
+#include "slinky/myau_style.h"
 
 // ---- settings ----
 extern "C" float blink_max_duration_value;                    // "max_duration" (ticks)
@@ -82,8 +83,10 @@ extern "C" void blink_on_packet_received(PktHook *hook) {
 }
 
 extern "C" void blink_on_packet_sent(PktHook *hook) {
-    if (blink_active_direction != DIRECTION_INCOMING)
+    if (blink_active_direction != DIRECTION_INCOMING) {
         hook->verdict = 1;
+        myau_blink_packet(hook->ctx, hook->ev);
+    }
 }
 
 extern "C" void blink_on_toggle(StateHook *hook) {
@@ -91,6 +94,7 @@ extern "C" void blink_on_toggle(StateHook *hook) {
         return;
     blink_ticks_left = (int)(long long)blink_max_duration_value;
     blink_last_hurt_time = 0x7fffffff;
+    myau_blink_reset();
     __atomic_exchange_n(&blink_active_direction, blink_direction, __ATOMIC_SEQ_CST);
 }
 

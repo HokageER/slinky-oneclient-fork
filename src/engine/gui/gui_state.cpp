@@ -198,6 +198,10 @@ static inline __attribute__((always_inline)) void prof_event(void *mgr, int type
     dispatch_event(mgr, ev);
 }
 FN(void, nvg_Scissor, (void *nvg, float x, float y, float w, float h));
+// The module priority page (module_priority.cpp).
+FN(void, priority_gui_begin, (GuiState *gui, GWin *window));
+FN(bool, priority_gui_page, (GuiState *gui, GWin *window));
+FN(void, priority_gui_end, (GuiState *gui, GWin *window));
 extern "C" void draw_gui_frame(GuiState *gui, GWin *window, void *mgr, void *profiles) {
     void *nvg = window->ig;
     nvg_Save(nvg);
@@ -217,6 +221,7 @@ extern "C" void draw_gui_frame(GuiState *gui, GWin *window, void *mgr, void *pro
     gui->mouse_scene.y = m.y + *scroll;
     nvg_Translate(window->ig, 0.0f, mask11(*scroll, gui_state_sign_abs_masks, true));
     reset_layout_columns(gui);
+    priority_gui_begin(gui, window);     // its corner button takes the click before anything under it
     R16t win = make_rect(px, 0.0f, pw, window->h);
     // dt is the time since the previous frame, and it doubles as the animation step below and as
     // the smoothing factor handed to draw_tab_bar (dt / 0.05 must stay well under 1). Measuring it
@@ -231,6 +236,8 @@ extern "C" void draw_gui_frame(GuiState *gui, GWin *window, void *mgr, void *pro
     gui->card_open_progress = one < op ? one : op;
     push_layout_row(gui, win, row_padding_8, row_padding_12);
     pop_layout_row(gui, 1);
+    if (priority_gui_page(gui, window)) goto page_done;
+    {
     draw_tab_bar(gui, (WT3 *)window, dt);
     unsigned long long cat = gui->selected_tab;
     float off = (float)cat - gui->tab_highlight_pos;
@@ -405,6 +412,8 @@ extern "C" void draw_gui_frame(GuiState *gui, GWin *window, void *mgr, void *pro
         break;
     }
     }
+    }
+page_done:
     end_layout_row(window, gui);
     if (gui->toast_visible) {   // toast at the top, fades in
         gui->toast_fade = (float)((double)gui->toast_fade + dtd / divisor_0_1_in_gui_state);
@@ -433,6 +442,7 @@ extern "C" void draw_gui_frame(GuiState *gui, GWin *window, void *mgr, void *pro
         gui->toast_fade = 0.0f;
     }
     nvg_Restore(nvg);
+    priority_gui_end(gui, window);       // the corner button, over the page and unscrolled
     float mx = (float)gui->layout_column_count - window->h + row_padding_12;
     gui->scroll_max = 0.0f > mx ? 0.0f : mx;
     if (popup_is_open(gui)) {   // modal popup over everything (unscrolled)

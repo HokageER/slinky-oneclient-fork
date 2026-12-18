@@ -1,6 +1,8 @@
 #include "slinky/fabric.h"
 // Client start-up, hook control and shutdown.
 #include "slinky/engine.h"
+#include "slinky/raven_click_gui.h"
+#include "slinky/module_priority.h"
 #include "slinky/jids.h"
 #include "slinky/platform.h"
 #include <stdarg.h>
@@ -196,6 +198,8 @@ static void load_settings() {
             Mods *mods = (Mods *)java_natives_world_module_manager;
             for (unsigned long long i = 0; i < mods->count; i++)
                 load_module_settings(root, mods, mods->data[i]);
+            raven_click_gui_restore(root);
+            module_priority_restore(root);
             Json *binds = (Json *)cjson_get_object_item(root, str_profile_binds);
             for (Json *b = binds ? binds->child : 0; b; b = b->next) {
                 const char *name = cjson_get_string_value(cjson_get_object_item(b, str_name));
@@ -303,6 +307,7 @@ extern "C" int slinky_setup(void *self) {
 // ---- shutdown: everything slinky_setup built, once the hooks are gone (runs on the unload thread) ----
 // Returns 0 when the class hooks could not be removed: the JVM may still dispatch into this DLL, so the
 // caller must keep it loaded instead of calling FreeLibrary.
+extern "C" void sigma_audio_stop();      // platform/win/sigma_audio.cpp
 extern "C" int slinky_teardown(void) {
     // from here the packet tap and every Java native are inert: they check java_natives_frame_client_shutting_down_natives_check first, and the
     // frees below must not race one (this covers the start-up failure path too, where hook_update_display never ran)
@@ -342,6 +347,8 @@ extern "C" int slinky_teardown(void) {
         if (java_natives_world_cached_jni_ids) release_jni_ids(java_natives_world_cached_jni_ids, env);
     }
     detach(attached);
+    // Sigma notification sounds play from buffers in this DLL: stop and close the WinMM voices before it is freed.
+    sigma_audio_stop();
     destroy_module_manager(java_natives_world_module_manager);
     key_map_destroy(java_natives_frame_profile_key_binds_key_profile);
     key_map_destroy(java_natives_frame_module_key_binds_key_module);

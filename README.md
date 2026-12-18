@@ -1,12 +1,21 @@
 # Slinky — OneClient Fabric fork
 
-Windows x64 source snapshot of the current Slinky fork for Minecraft 1.8.9, including OneClient Fabric compatibility.
+Windows x64 source snapshot of Slinky v1.0.0 for Minecraft 1.8.9, including OneClient Fabric compatibility.
+
+See [CHANGELOG.md](CHANGELOG.md) for every change from the original OneClient fork baseline to this release.
 
 ## Features
 
 - Calamus mappings for the OneClient 1.8.9 runtime.
 - Pylon mouse input and camera rotation compatibility.
-- Target HUD and nametag fixes.
+- Vape v4 and Raven B4 ClickGUI styles.
+- Sigma, Myau, and default notification styles, including notification sounds.
+- Myau and Raven Target HUD styles; Myau and Raven Mod Overlay styles.
+- Raven Player ESP and the Bed Plates module.
+- Slinky and Raven B4 Auto Block styles.
+- A persistent module priority system.
+- Typed slider values and GUI framebuffer fixes.
+- Safer repeated injection through a retransform guard and per-injection Java class loaders.
 - Configuration persistence.
 - A standalone injector with an embedded client DLL and automatic process detection.
 - Normal Windows UAC elevation when Minecraft runs with higher permissions.
@@ -46,10 +55,14 @@ Generated mappings and Java helper byte arrays are checked in, so the native bui
 
 The `view-options/` directory retains historical helper source. Its FOV and boss-bar modules are excluded from the current native build.
 
-## Upload to GitHub
+## Release contents
 
-Extract the source ZIP and upload the contents of this directory to your repository. Keep `README.md`, `build.ps1`, `src/`, and `include/` at the repository root. Build output is excluded by `.gitignore`; attach compiled executables to a GitHub release separately.
+The GitHub release provides `Slinky.exe` as a standalone download and a source ZIP containing this README, the complete source tree, build scripts, tests, and third-party notices. Build output and local configuration are excluded from the source archive.
 
 ## Verification and notices
 
-The repository layout was built successfully with the toolchain above. The client DLL was verified inside the resulting executable. This is a snapshot of the locally modified fork; existing third-party license files and notices are retained, including [NanoVG's license](third_party/nanovg/LICENSE.txt).
+The v1.0.0 executable was rebuilt from this source tree. The slider harness covers dragging, Ctrl+click typing, scaled values, and stuck-modifier cases. No in-game verification was performed for this release build.
+
+The Raven Player ESP held-item outline can mismatch when Argentum's Entity Instancing is enabled; see [CHANGELOG.md](CHANGELOG.md) for details.
+
+Source credits and local deviations for the ported UI packs are documented in [targethud/NOTICE.txt](targethud/NOTICE.txt). Existing third-party license files and notices are retained, including [NanoVG's license](third_party/nanovg/LICENSE.txt).

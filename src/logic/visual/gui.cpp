@@ -13,6 +13,8 @@
 //   gui_on_hud_render        every frame: draw the window
 //   gui_on_shutdown          the client is unloading
 #include "slinky/engine.h"
+#include "slinky/raven_click_gui.h"
+#include "slinky/vape_click_gui.h"
 
 struct V4 { float x, y, z, w; };   // a colour (r, g, b, a)
 
@@ -60,7 +62,8 @@ FN(void, java_call_static_mouse_set_grabbed, (void *jvm, int x));
 FN(int, java_get_static_display_width, (void *jvm));
 FN(int, java_get_static_display_height, (void *jvm));
 FN(void, java_call_static_mouse_set_cursor_position, (void *jvm, int x, int y));
-FN(void, java_call_minecraft_set_ingame_focus, (void *jvm, void *minecraft));
+FN(bool, java_call_minecraft_set_ingame_focus, (void *jvm, void *minecraft));   // false: no such method
+FN(bool, java_minecraft_has_screen, (void *jvm, void *minecraft));
 FN(double, time_now, ());
 FN(void, set_tab_animation, (void *state, double v));
 FN(unsigned char, is_in_game, (void *jvm, void *object));
@@ -82,7 +85,8 @@ extern "C" float gui_get_scale() {
 
 // Returns 1 when the GUI took the event (the game does not see it).
 extern "C" unsigned char gui_handle_input_event(InputEvt *evt, unsigned char shift, void *module_manager) {
-    if (gui_gui_open == 1 && handle_gui_input(gui_state_block, evt))
+    bool raven = raven_click_gui_active(), vape = !raven && vape_click_gui_active();
+    if (gui_gui_open == 1 && (raven ? raven_click_gui_input(evt) : vape ? vape_click_gui_input(evt) : handle_gui_input(gui_state_block, evt)))
         return 1;
 
     int type = evt->type;
@@ -113,6 +117,10 @@ extern "C" unsigned char gui_handle_input_event(InputEvt *evt, unsigned char shi
         return 0;
     if (type != KEY_EVENT)
         return 1;
+    if (raven)
+        return !raven_click_gui_lets_through(evt->code, evt->down);
+    if (vape)
+        return !vape_click_gui_lets_through(evt->code, evt->down);
     if (!gui_allow_input_value)
         return 1;
     if ((unsigned)evt->code <= 5)
@@ -160,6 +168,7 @@ extern "C" void gui_on_toggle(EvHook *hook) {
             java_call_static_mouse_set_grabbed(ctx->jvm, 0);
         }
         set_tab_animation(gui_state_block, time_now());
+        reset_drag_state(gui_state_block);
         return;
     }
 
@@ -168,8 +177,14 @@ extern "C" void gui_on_toggle(EvHook *hook) {
     // (see ave.n() bytecode). Opening the window called only Mouse.setGrabbed(0), which leaves
     // inGameHasFocus true, so the call returned immediately and never reached grabMouse(). Clearing
     // the flag first makes it run the whole sequence: set the flag, grab the mouse, close the screen.
-    set_in_game(ctx->jvm, ctx->minecraft, 0);
-    java_call_minecraft_set_ingame_focus(ctx->jvm, ctx->minecraft);
+    // With a screen open (chat, inventory) the mouse belongs to that screen, and the call would close it.
+    if (!java_minecraft_has_screen(ctx->jvm, ctx->minecraft)) {
+        set_in_game(ctx->jvm, ctx->minecraft, 0);
+        if (!java_call_minecraft_set_ingame_focus(ctx->jvm, ctx->minecraft)) {
+            set_in_game(ctx->jvm, ctx->minecraft, 1);
+            java_call_static_mouse_set_grabbed(ctx->jvm, 1);
+        }
+    }
     close_popup_now(gui_state_block);
     reset_drag_state(gui_state_block);
     if (gui_shutting_down)
@@ -192,9 +207,12 @@ extern "C" void gui_on_hud_render(EvHook *hook) {
     gui_accent_colour = nvg_rgb_f(gui_accent_color_setting_field_0x8, gui_accent_color_setting_field_0xc, gui_accent_color_setting_field_0x10);
     gui_compact_mode = gui_compact_value;
     gui_wide_mode = gui_wide_value;
+    if (raven_click_gui_active()) return;                  // drawn by raven_click_gui_frame instead
+    if (vape_click_gui_frame(hook->ev)) return;            // the Vape style draws itself on this frame
     draw_gui_frame(gui_state_block, hook->ev, ctx->module_manager, ctx->profile_list);
 }
 
 extern "C" void gui_on_shutdown(Hook *hook) {
+    raven_click_gui_shutdown(hook);
     gui_shutting_down = 1;
 }

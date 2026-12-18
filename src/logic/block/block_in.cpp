@@ -11,6 +11,7 @@
 //   block_in_enable_remember_facing         module switched on/off
 //   block_in_tick                           every tick: pick the next spot, aim, place
 #include "slinky/engine.h"
+#include "slinky/module_priority.h"
 
 struct Vec3 { double x, y, z; };
 struct Box { Vec3 lo, hi; };
@@ -266,7 +267,7 @@ static bool find_wall_spot(Ctx *ctx, void *pos, int bx, int by, int bz, Vec3 *ta
 // Turn the head a step towards the target, and place when the aim is on it.
 // Returns false if the module should turn itself off.
 static bool aim_and_place(Ctx *ctx, Vec3 me, Vec3 target, unsigned char bit) {
-    if (!update_rotation_priority_peak(500))
+    if (!priority_rotation(block_in_module_descriptor, 500))
         return false;
     switch_best_hotbar_slot(ctx, block_in_module_descriptor, 1, key_category);
     if (!block_entity_id(ctx->jvm, item_held_hotbar_slot(ctx->jvm, ctx->player)))

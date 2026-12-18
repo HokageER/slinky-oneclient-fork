@@ -4,6 +4,7 @@
 // implementation: src/logic/visual/mod_overlay.cpp
 #pragma once
 #include "slinky/api.h"
+#include "slinky/myau_style.h"
 
 S(str_visible_categories); // "Visible categories"
 S(str_customization_in_mod_overlay); // "Customization"
@@ -39,6 +40,7 @@ D(mod_overlay_padding_x_setting); // setting num "padding_x"
 D(mod_overlay_padding_y_setting); // setting num "padding_y"
 
 extern "C" void mod_overlay_gui(void *gui, void *window) {
+    if (myau_overlay_gui(gui, window)) return;
     W_label(gui, window, str_visible_categories);
     W_bool(window, gui, mod_overlay_show_combat_setting);
     W_bool(window, gui, mod_overlay_show_move_setting);
@@ -59,6 +61,7 @@ extern "C" void mod_overlay_gui(void *gui, void *window) {
 }
 
 extern "C" void mod_overlay_register(void *module) {
+    myau_overlay_register(module);
     R_bool(module, str_show_combat, mod_overlay_show_combat_setting);
     R_bool(module, str_show_move, mod_overlay_show_move_setting);
     R_bool(module, str_show_block, mod_overlay_show_block_setting);

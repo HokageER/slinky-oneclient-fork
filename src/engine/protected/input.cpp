@@ -11,6 +11,7 @@
 #include "slinky/engine.h"
 #include "slinky/win32.h"
 #include "slinky/platform.h"
+#include "slinky/slider_typing.h"
 
 FN(int, windows_key_to_client_key, (unsigned long long vk));   // Windows virtual key -> client key code (0 = unmapped)
 
@@ -55,6 +56,13 @@ static void *user32(const char *base, bool wide) {
     name[n++] = wide ? 'W' : 'A';
     name[n] = 0;
     return GetProcAddress(GetModuleHandleA("user32"), name);
+}
+
+extern "C" bool control_key_held() {
+    using GetAsyncKeyStateF = short (WINAPI *)(int);
+    static GetAsyncKeyStateF get_async_key_state;
+    if (!get_async_key_state) get_async_key_state = (GetAsyncKeyStateF)GetProcAddress(GetModuleHandleA("user32"), "GetAsyncKeyState");
+    return get_async_key_state && (get_async_key_state(0x11) & 0x8000);      // VK_CONTROL
 }
 
 // private messages posted by post_synthetic_click

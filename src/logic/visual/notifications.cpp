@@ -13,6 +13,9 @@
 //   notifications_tick_age_messages     every frame: age the messages, post the batched ones
 //   notifications_draw_slide_boxes      every frame: draw
 #include "slinky/engine.h"
+#include "slinky/myau_style.h"
+#include "slinky/sigma.h"
+#include "nanovg.h"
 
 struct Module { const char *name; char padding_08[8]; int category; int padding_14; int flags; int padding_1c; unsigned char hidden; };
 struct ToggleEvt { char padding_00[0x10]; Module *mod; unsigned char on; };
@@ -20,7 +23,7 @@ struct Recent { const char *name; int count; };
 struct Note { int kind; char text[0x68]; float age; };     // 0x70 bytes
 struct ProfileEvt { char padding_00[8]; const char *name; unsigned status; };
 struct ErrorEvt { char padding_00[8]; int code; int padding_0c; const char *msg; };
-struct FriendEvt { char padding_00[8]; unsigned char added; };
+struct FriendEvt { char padding_00[8]; unsigned char added; char padding_09[7]; const char *name; };
 
 S(fmt_str_str);   // "%s %s"
 S(str_default_in_notifications);   // "Default"
@@ -69,7 +72,13 @@ extern "C" Note notification_queue[10];
 extern "C" unsigned long long notifications_head;      // head
 
 // Message kinds (colour of the box): 0 profile (green), 1 info (accent colour), 2 error (red).
-enum { NOTE_PROFILE = 0, NOTE_INFO = 1, NOTE_ERROR = 2 };
+enum { NOTE_PROFILE = 0, NOTE_INFO = 1, NOTE_ERROR = 2, NOTE_ENABLED = 3, NOTE_DISABLED = 4 };    // 3, 4: Sigma style only
+extern "C" bool sigma_notifications_style();     // myau_style.cpp: Style is Sigma (cards, icons, sounds)
+extern "C" void sigma_warm_fonts(void *);
+extern "C" char notifications_module_descriptor[];
+extern "C" bool sigma_notifications_audible() {
+    return ((unsigned char *)notifications_module_descriptor)[0x14] && (notifications_only_while_gui_open != 1 || ((unsigned char *)ptr_to_gui_module_descriptor)[0x14]);
+}
 
 // Number of modules that will be on once the queued toggles run. Loading a profile only queues its
 // enables (queue_module_toggle appends to en_list, apply_module_toggles writes the flags on the next
@@ -107,6 +116,7 @@ static unsigned long long count_enabled_modules() {
 static Note *push(int kind) {
     unsigned long long head = notifications_head, n = active_notification_count;
     Note *note = &notification_queue[(n + head) % 10];
+    if (sigma_notifications_style()) sigma_notification_sound(kind);
     note->kind = kind;
     note->age = 0;
     unsigned long long *slot = &active_notification_count, v = n;
@@ -122,6 +132,10 @@ extern "C" void notifications_profile_loaded_saved(ProfileEvt *p) {
     unsigned st = p->status;
     if (st == 2)
         return;
+    if (myau_notifications_active()) {
+        myau_profile_event(st, p->name);
+        return;
+    }
     // Loading a profile switches a set of modules on, so say how many ended up enabled before the
     // profile line itself: the count is what you check first when a profile looks wrong. Saving
     // changes nothing, so it only gets the one line.
@@ -137,6 +151,10 @@ extern "C" void notifications_profile_loaded_saved(ProfileEvt *p) {
 }
 
 extern "C" void notifications_on_error_event(ErrorEvt *p) {
+    if (myau_notifications_active()) {
+        myau_error(p->msg, p->code);
+        return;
+    }
     Note *note = push(NOTE_ERROR);
     if (p->msg)
         log_fmt(note->text, 0x65, str_s_in_notifications, p->msg);
@@ -145,6 +163,10 @@ extern "C" void notifications_on_error_event(ErrorEvt *p) {
 }
 
 extern "C" void notifications_on_friend_event(FriendEvt *p) {
+    if (myau_notifications_active()) {
+        myau_friend_event(p->added == 1, p->name);
+        return;
+    }
     Note *note = push(NOTE_INFO);
     if (p->added == 1)
         __builtin_memcpy(note->text, "Friend added", 13);
@@ -175,6 +197,11 @@ static bool announced(Module *module) {
 // Others are counted, and announced together on the next tick.
 extern "C" void notifications_module_toggled_gui(ToggleEvt *h) {
     Module *module = h->mod;
+    if (myau_notifications_active()) {
+        myau_module_toggled(module, h->on);
+        return;
+    }
+    ((unsigned char *)module)[0x15] = MYAU_TOGGLE_OTHER;    // not used by this style; do not leave it for the other
     if ((void *)module == gui_module_descriptor) {
         if (!h->on) {
             active_notification_count = 0;
@@ -196,6 +223,14 @@ extern "C" void notifications_module_toggled_gui(ToggleEvt *h) {
 
 // tick: age the messages, drop expired ones, post the batched enable / disable messages
 extern "C" void notifications_tick_age_messages(TickHook *hook) {
+    if (myau_notifications_active()) {                      // chat lines instead of boxes
+        active_notification_count = 0;
+        notifications_last_enabled.count = 0;
+        notifications_last_disabled.count = 0;
+        return;
+    }
+    const bool sigma = sigma_notifications_style();
+    if (sigma) sigma_frame_tick();                          // its sounds and WAV choices
     if (notifications_only_while_gui_open == 1 && !((unsigned char *)ptr_to_gui_module_descriptor)[0x14]) {
         active_notification_count = 0;
         notifications_last_enabled.count = 0;
@@ -223,20 +258,22 @@ extern "C" void notifications_tick_age_messages(TickHook *hook) {
         active_notification_count = --n;
     }
     if (notifications_last_enabled.count) {
-        Note *note = push(NOTE_INFO);
+        Note *note = push(sigma ? NOTE_ENABLED : NOTE_INFO);
         if (notifications_last_enabled.count == 1)
             log_fmt(note->text, 0x65, fmt_str_str, str_enabled_in_notifications, notifications_last_enabled.name);
         else
             log_fmt(note->text, 0x65, str_s_u_mods, str_enabled_in_notifications, notifications_last_enabled.count);
+        if (sigma_notification_stacking()) for (int i = 1; i < notifications_last_enabled.count; i++) sigma_notification_sound(NOTE_ENABLED);
         notifications_last_enabled.count = 0;
         n = active_notification_count;
     }
     if (notifications_last_disabled.count) {
-        Note *e = push(NOTE_INFO);
+        Note *e = push(sigma ? NOTE_DISABLED : NOTE_INFO);
         if (notifications_last_disabled.count == 1)
             log_fmt(e->text, 0x65, fmt_str_str, str_disabled, notifications_last_disabled.name);
         else
             log_fmt(e->text, 0x65, str_s_u_mods, str_disabled, notifications_last_disabled.count);
+        if (sigma_notification_stacking()) for (int i = 1; i < notifications_last_disabled.count; i++) sigma_notification_sound(NOTE_DISABLED);
         notifications_last_disabled.count = 0;
         n = active_notification_count;
     }
@@ -252,12 +289,42 @@ extern "C" void notifications_tick_age_messages(TickHook *hook) {
         e->age = age;
         animating |= (threshold_4_8 < (double)age) | ((double)age < threshold_0_2_in_notifications);
     }
-    if (animating & 1)
+    if ((animating & 1) || sigma)                         // Sigma's time bar moves the whole time
         hook->flags = f | 3;
+}
+
+// Sigma style (from the Slinky-Notifications pack): cards with an icon, a title, the message and a bar for the time
+// left, newest first, stacked from the corner the position settings choose.
+static unsigned visible_count(SigmaStyle s,float height){unsigned count=(unsigned)active_notification_count,limit=sigma_notification_limit(),fit=(unsigned)(height/(70*s.scale));if(fit<1)fit=1;if(limit>fit)limit=fit;return count<limit?count:limit;}
+static Note *visible_note(unsigned index){return &notification_queue[(notifications_head+active_notification_count-1-index)%10];}
+static SigmaRGB note_accent(int kind,SigmaStyle s){return kind==NOTE_ERROR||kind==NOTE_DISABLED?sigma_disabled_colour():s.accent;}
+static void notifications_draw_sigma(DrawHook *hook){
+    if(!active_notification_count||!sigma_notifications_audible())return;
+    auto *v=(NVGcontext *)hook->ui->dl;sigma_warm_fonts(v);auto s=sigma_style(SIG_NOTES);float vw=*(float *)((char *)hook->ui+24),vh=*(float *)((char *)hook->ui+28);
+    unsigned count=visible_count(s,vh);
+    float width=310;if(width*s.scale>vw)width=vw/s.scale;float x=(vw-width*s.scale)*s.x*.01f+s.dx,y=(vh-count*70*s.scale)*s.y*.01f+s.dy;if(x<0)x=0;if(y<0)y=0;
+    nvgSave(v);nvgTranslate(v,x,y);nvgScale(v,s.scale,s.scale);sigma_font(v,s.font);
+    for(unsigned i=0;i<count;i++){
+        auto &note=*visible_note(i);float a=1,duration=s.animations?s.speed*.001f:0;
+        if(duration>0){if(note.age<duration)a=note.age/duration;if(note.age>5-duration)a=(5-note.age)/duration;}if(a<0)a=0;if(a>1)a=1;
+        nvgSave(v);nvgTranslate(v,(1-a)*35,i*70.f);nvgGlobalAlpha(v,s.opacity*a);
+        if(s.shadow){nvgBeginPath(v);nvgRoundedRect(v,-12,-12,width+24,88,s.rounding+12);nvgFillPaint(v,nvgBoxGradient(v,0,0,width,64,s.rounding,24,nvgRGBAf(0,0,0,.25f),nvgRGBAf(0,0,0,0)));nvgFill(v);}
+        if(s.background){nvgBeginPath(v);nvgRoundedRect(v,0,0,width,64,s.rounding);nvgFillColor(v,nvgRGBAf(s.panel.r,s.panel.g,s.panel.b,s.panel_alpha));nvgFill(v);}
+        auto accent=note_accent(note.kind,s);
+        nvgBeginPath(v);nvgCircle(v,27,32,13);nvgFillColor(v,nvgRGBAf(accent.r,accent.g,accent.b,.18f));nvgFill(v);
+        nvgTextAlign(v,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);nvgFontSize(v,20);nvgFillColor(v,nvgRGBf(accent.r,accent.g,accent.b));nvgText(v,27,32,note.kind==NOTE_DISABLED?"-":note.kind==NOTE_ENABLED?"+":note.kind==NOTE_ERROR?"!":"i",nullptr);
+        nvgSave(v);nvgScissor(v,50,3,width-58,54);nvgTextAlign(v,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);nvgFontSize(v,s.text_size);nvgFillColor(v,nvgRGBf(s.text.r,s.text.g,s.text.b));nvgText(v,52,9,note.kind==NOTE_DISABLED?"Disabled":note.kind==NOTE_ENABLED?"Enabled":note.kind==NOTE_ERROR?"Error":note.kind==NOTE_PROFILE?"Success":"Slinky",nullptr);
+        nvgFontSize(v,s.text_size*.78f);nvgFillColor(v,nvgRGBAf(s.text.r,s.text.g,s.text.b,.65f));nvgText(v,52,35,note.text,nullptr);nvgRestore(v);
+        float remaining=1-note.age/5;if(remaining<0)remaining=0;nvgBeginPath(v);nvgRoundedRect(v,12,60,(width-24)*remaining,2,1);nvgFillColor(v,nvgRGBAf(accent.r,accent.g,accent.b,.65f));nvgFill(v);nvgRestore(v);
+    }nvgRestore(v);
 }
 
 // draw: slide-in boxes, one per message, coloured by kind
 extern "C" void notifications_draw_slide_boxes(DrawHook *hook) {
+    if (sigma_notifications_style()) {
+        notifications_draw_sigma(hook);
+        return;
+    }
     if (!active_notification_count)
         return;
     if (notifications_only_while_gui_open == 1 && !((unsigned char *)ptr_to_gui_module_descriptor)[0x14])

@@ -152,6 +152,7 @@ extern "C" unsigned char classfile_hooks_world_client_pending = 0;             /
 extern "C" unsigned char classfile_hooks_world_client_patched = 0;             // ... and has since been applied
 extern "C" unsigned char java_natives_frame_client_shutting_down_natives_check; // the client is unloading: the transformer must go inert
 extern "C" void slinky_logf(const char *fmt, ...);
+extern "C" void retransform_guard_record(int index, const unsigned char *data, int len);
 extern "C" int camera_hooks_transform(JNIEnv *,const unsigned char *,int,unsigned char **,int *);
 static unsigned char g_disarming;             // 1 while remove_class_hooks restores the original bytecode (atomic)
 extern "C" HookCls hooked_class_minecraft, hooked_class_entity_renderer, hooked_class_render_manager, hooked_class_renderer_living_entity, hooked_class_render_player,
@@ -218,13 +219,15 @@ extern "C" void class_file_load_hook(JvmtiEnv_ **jvmti, JNIEnv *env, jclass rede
     // classes are all loaded by init_jni_ids; install patches them with RetransformClasses.
     if (!redefined) return;
     HookCls *pctx;
-#define TRY(x) if (x.cls && (*env)->IsSameObject(env, x.cls, redefined)) { pctx = &x; goto found; }
+    int index = -1;                                // the install's order: retransform[index]
+#define TRY(x) index++; if (x.cls && (*env)->IsSameObject(env, x.cls, redefined)) { pctx = &x; goto found; }
     TRY(hooked_class_minecraft) TRY(hooked_class_entity_renderer) TRY(hooked_class_render_manager) TRY(hooked_class_renderer_living_entity) TRY(hooked_class_render_player)
     TRY(hooked_class_net_handler_play_client) TRY(hooked_class_world_client) TRY(hooked_class_entity) TRY(hooked_class_entity_living_base)
 #undef TRY
     return;
 found:
-    slinky_logf("classhook-seen: %s", name ? name : "?");
+    slinky_logf("classhook-seen: %s cp=%d", name ? name : "?", len >= 10 ? data[8] << 8 | data[9] : -1);
+    retransform_guard_record(index, data, len);         // see retransform_guard.cpp
     unsigned char *buf = nullptr;
     int outLen;
     __atomic_store_n(&classfile_hooks_sites_rewritten, 0, __ATOMIC_RELAXED);

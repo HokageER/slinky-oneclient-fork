@@ -280,11 +280,13 @@ extern "C" R16e add_cell(GuiState *gui, float h) {
     return round_rect(*(R16e *)c);
 }
 
+#include "slinky/slider_typing.h"
 // ---- input events: 1 mouse move, 2 key/button (+ up to 4 typed chars), 3 scroll; returns "consumed" ----
 FN(bool, popup_is_open, (GuiState *gui));
 FN(unsigned long long, libc_strlen, (const char *str));
 FN(void, close_popup, (GuiState *gui));
 extern "C" const float factor_neg_30;
+FN(void, numeric_text_filter, (char *buf, char character));
 struct InEv { int type; union { int key; float wheel; }; union { int y; unsigned char ch[4]; }; unsigned char down; };
 typedef void (*CharFilter)(char *buf, char c, void *arg);
 extern "C" bool handle_gui_input(GuiState *gui, InEv *in) {
@@ -305,10 +307,12 @@ extern "C" bool handle_gui_input(GuiState *gui, InEv *in) {
             if (k > 0x54) {
                 if (k == 0x55) {                 // enter
                     if (gui->edit_text[0]) gui->edit_confirmed = 1;
+                    else if (gui->edit_char_filter == (void *)numeric_text_filter) gui->input_mode = gui->click_capture = 0;   // slider: keep the value
                     return true;
                 }
                 if (k == 0x57) {                 // escape
                     gui->input_mode = 0;
+                    gui->click_capture = 0;      // with the button still down, a slider would jump to the mouse
                     return true;
                 }
             } else if (k == 1) {
@@ -320,6 +324,7 @@ extern "C" bool handle_gui_input(GuiState *gui, InEv *in) {
             } else if (k == 0x53) {              // backspace
                 unsigned long long n = libc_strlen(gui->edit_text);
                 if (n) gui->edit_text[n - 1] = 0;
+                gui->edit_replace = 0;
                 return true;
             }
             CharFilter edit_char_filter = ((CharFilter)gui->edit_char_filter);
@@ -327,6 +332,13 @@ extern "C" bool handle_gui_input(GuiState *gui, InEv *in) {
                 char c = (char)in->ch[i];
                 if (!c) return true;
                 edit_char_filter = ((CharFilter)gui->edit_char_filter);
+                if (gui->edit_replace) {
+                    char accepted[0x68] = {};
+                    edit_char_filter(accepted, c, gui->edit_filter_arg);
+                    if (!accepted[0]) continue;
+                    __builtin_memset(gui->edit_text, 0, sizeof gui->edit_text);
+                    gui->edit_replace = 0;
+                }
                 edit_char_filter(gui->edit_text, c, gui->edit_filter_arg);
             }
             return true;
@@ -348,87 +360,40 @@ extern "C" bool handle_gui_input(GuiState *gui, InEv *in) {
     }
     {
         int k = in->key;
-        if ((unsigned)(k - 100) < 2) gui->numeric_drag_enabled = in->down;
-        else if (k == 1) gui->click_capture = in->down;
+        if (k == 1) {
+            gui->click_capture = in->down;
+            gui->numeric_drag_enabled = in->down && control_key_held();
+        }
     }
     return false;
 }
 
-// ---- GUI render target: ImGui frame into an offscreen framebuffer scaled by `scale` ----
-struct FBuf { char padding_00[0x14]; int tex; };
-struct Rend { void *ig; double t; int w, h; float sw, sh; float scale; int padding_24; FBuf *fb; float clear[4]; };
-FN(void, nvg_wrap_delete_framebuffer, (FBuf *fb));                                    // destroy
-FN(FBuf *, nvglu_create_framebuffer, (void *nvg, int w, int h, int flags));         // create
-FN(void, nvg_wrap_bind_framebuffer, (FBuf *fb));                                    // bind (0 = default)
+// ---- GUI render target: NanoVG frame drawn directly to the bound framebuffer, scaled by `scale` ----
+struct Rend { void *ig; double t; int w, h; float sw, sh; float scale; int padding_24; void *fb; float clear[4]; };   // fb, clear: unused, kept for the GuiWindow layout
 FN(void, nvg_BeginFrame, (void *nvg, float w, float h, float dpi));       // begin frame
 FN(void, nvg_EndFrame, (void *nvg));                                    // end frame
 FN(void, nvg_Scale, (void *nvg, float x, float y));
-extern "C" void (**const ptr_to_pGlGetFloatv)(unsigned pname, float *out);   // glGetFloatv
-extern "C" void (**const ptr_to_pGlClearColor)(float r, float g, float b, float a);   // glClearColor
 extern "C" void (**const ptr_to_pGlClear)(unsigned mask);   // glClear
-extern "C" float frame_ratio_1_in_gui_layout, frame_ratio_1_in_gui_layout_a;
+extern "C" float frame_ratio_1_in_gui_layout;
 extern "C" void set_render_scale(Rend *renderer, float scale) {
     renderer->scale = scale;
     renderer->sw = (float)renderer->w / scale;
     renderer->sh = (float)renderer->h / scale;
 }
-// (re)create the framebuffer when the window size changed
-extern "C" bool resize_render_target(Rend *renderer, int w, int h) {
-    bool changed;
-    if (w == renderer->w && h == renderer->h) {
-        changed = false;
-    } else {
-        if (renderer->fb) nvg_wrap_delete_framebuffer(renderer->fb);
-        renderer->fb = nvglu_create_framebuffer(renderer->ig, w, h, 0);
-        changed = true;
-    }
+extern "C" void resize_render_target(Rend *renderer, int w, int h) {
     renderer->w = w;
     renderer->h = h;
-    return changed;
 }
+// begin a frame in the framebuffer that is currently bound. Stencil strokes need a zeroed stencil buffer.
 extern "C" void begin_frame(Rend *renderer, double t) {
     float fw = (float)renderer->w;
 
     void *nvg = renderer->ig;
     float fh = (float)renderer->h;
 
+    (*ptr_to_pGlClear)(0x400);             // stencil
     nvg_BeginFrame(nvg, fw, fh, frame_ratio_1_in_gui_layout);
     nvg_Scale(renderer->ig, renderer->scale, renderer->scale);
     renderer->t = t;
 }
-// begin a frame into the framebuffer (saves and clears the GL clear colour)
-extern "C" void begin_frame_framebuffer(Rend *renderer, double t) {
-    nvg_wrap_bind_framebuffer(renderer->fb);
-    (*ptr_to_pGlGetFloatv)(0xc22, renderer->clear);   // GL_COLOR_CLEAR_VALUE
-    (*ptr_to_pGlClearColor)(0.0f, 0.0f, 0.0f, 0.0f);
-    (*ptr_to_pGlClear)(0x4400);            // colour | stencil
-    float fw = (float)renderer->w;
-
-    void *nvg = renderer->ig;
-    float fh = (float)renderer->h;
-
-    nvg_BeginFrame(nvg, fw, fh, frame_ratio_1_in_gui_layout_a);
-    nvg_Scale(renderer->ig, renderer->scale, renderer->scale);
-    renderer->t = t;
-}
-// draw the framebuffer texture over the screen
-extern "C" void draw_framebuffer_texture_over_screen(Rend *renderer) {
-    void *nvg = renderer->ig;
-    float sw = renderer->sw, sh = renderer->sh;
-
-    Img g = nvg_image_pattern(nvg, 0.0f, 0.0f, sw, sh, 0, renderer->fb->tex, 1.0f);
-    nvg_BeginPath(nvg);
-    nvg_Rect(nvg, 0.0f, 0.0f, renderer->sw, renderer->sh);
-    nvg_FillPaint(nvg, g);
-    nvg_Fill(nvg);
-}
 extern "C" void end_frame(Rend *renderer) { nvg_EndFrame(renderer->ig); }
-extern "C" void clear_frame(Rend *renderer) {
-    nvg_EndFrame(renderer->ig);
-    nvg_wrap_bind_framebuffer(0);
-    void (*cc)(float, float, float, float) = *ptr_to_pGlClearColor;
-
-    float c0 = renderer->clear[0], c1 = renderer->clear[1], c2 = renderer->clear[2], c3 = renderer->clear[3];
-
-    cc(c0, c1, c2, c3);
-}

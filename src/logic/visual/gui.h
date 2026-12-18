@@ -4,6 +4,7 @@
 // implementation: src/logic/visual/gui.cpp
 #pragma once
 #include "slinky/api.h"
+#include "slinky/raven_click_gui.h"
 
 S(str_main_in_gui); // "Main"
 S(str_layout); // "Layout"
@@ -20,6 +21,7 @@ D(gui_compact_setting); // setting bool "compact"
 D(gui_wide_setting); // setting bool "wide"
 
 extern "C" void gui_gui(void *gui, void *window) {
+    if (raven_click_gui_settings(gui, window)) return;
     W_label(gui, window, str_main_in_gui);
     W_enumw(window, gui, gui_scale_setting);
     W_color(window, gui, gui_accent_color_setting);

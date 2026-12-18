@@ -1,5 +1,8 @@
 // 0xc000: named profiles (non-global modules) load/save via cJSON
 #include "slinky/engine.h"
+#include "slinky/myau_style.h"
+#include "slinky/raven_click_gui.h"
+#include "slinky/module_priority.h"
 struct cJSON;
 struct Mod { char padding_00[0x18]; unsigned char flags; };
 struct Mods { Mod **data; unsigned long long count; };
@@ -28,6 +31,9 @@ extern "C" bool load_module_states(const char *text, Mods *mods) {
         if (module->flags & 0x10) continue;
         if (!load_module_settings(root, mods, module)) { ok = false; break; }
     }
+    // The Raven ClickGUI's own settings. Profiles saved by the original Slinky have none: the GUI keeps its current ones.
+    if (ok) raven_click_gui_restore(root);
+    if (ok) module_priority_restore(root);
     cjson_delete(root);
     return ok;
 }
@@ -40,6 +46,9 @@ extern "C" char *serialize_module_states(Mods *mods) {
         if (module->flags & 0x10) continue;
         if (!save_module_settings(root, module)) goto done;
     }
+    // A key of its own, beside the modules: the original Slinky reads modules by name and skips it.
+    raven_click_gui_store(root);
+    module_priority_store(root);
     out = cjson_print_unformatted(root);
 done:
     cjson_delete(root);
@@ -306,7 +315,9 @@ extern "C" unsigned char load_module_settings(cJSON *root, Mods *mods, Mod *mm) 
     cJSON *json = cjson_get_object_item(root, m->name);
     unsigned f = m->flags;
     if (!(f & 2)) {
-        queue_module_toggle(mods, m, cjson_is_true(cjson_get_object_item(json, mc_obf_name_on)) != 0);
+        unsigned char on = cjson_is_true(cjson_get_object_item(json, mc_obf_name_on)) != 0;
+        myau_mark_toggle(m, on, MYAU_TOGGLE_OTHER);
+        queue_module_toggle(mods, m, on);
         f = m->flags;
     }
     if (!(f & 1)) {
@@ -357,16 +368,19 @@ FN(unsigned char, draw_range_slider_row, (void *gui, void *window, void *label, 
 // bool setting: label, then the switch value
 struct ToggleSetting { char padding_00[0x10]; void *label; unsigned char value; };
 extern "C" void widget_bool(void *window, void *gui, ToggleSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_TOGGLE, setting)) return;
     if (draw_toggle_row(gui, window, (const char *)setting->label, setting, &setting->value)) set_profile_dirty(1);
 }
 // float setting: label, display format, step, display scale, bounds, current value
 struct SliderSetting { char padding_00[0x10]; void *label, *format; float step, scale, min, max, value; };
 extern "C" void widget_slider(void *window, void *gui, SliderSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_SLIDER, setting)) return;
     if (draw_slider_row(gui, window, setting->label, setting->format, setting, setting->min, setting->max, setting->step, setting->scale, &setting->value)) set_profile_dirty(1);
 }
 // range setting: label, display formats, step, display scale, bounds, current low / high
 struct RangeSetting { char padding_00[0x18]; void *label, *format, *range_format; float step, scale, min, max, low, high; };
 extern "C" void widget_range(void *window, void *gui, RangeSetting *setting) {
+    if (raven_click_gui_collect(RAVEN_RANGE, setting)) return;
     if (draw_range_slider_row(gui, window, setting->label, setting->format, setting->range_format, setting, setting->min, setting->max, setting->step, setting->scale, &setting->low, &setting->high)) set_profile_dirty(1);
 }
 

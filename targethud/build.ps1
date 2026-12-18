@@ -5,7 +5,7 @@ $work=Join-Path $repo 'build\targethud'
 $classpath=$LwjglClassPath
 $classes=Join-Path $work 'classes'
 New-Item -ItemType Directory -Path $classes -Force | Out-Null
-& (Join-Path $JavaHome 'bin\javac.exe') --release 8 -encoding UTF-8 -cp $classpath -d $classes (Join-Path $PSScriptRoot 'FabricHudMappings.java') (Join-Path $PSScriptRoot 'MyauColor.java') (Join-Path $PSScriptRoot 'MyauMappings.java') (Join-Path $PSScriptRoot 'MyauTargetHud.java')
+& (Join-Path $JavaHome 'bin\javac.exe') --release 8 -encoding UTF-8 -cp $classpath -d $classes (Join-Path $PSScriptRoot 'FabricHudMappings.java') (Join-Path $PSScriptRoot 'MyauColor.java') (Join-Path $PSScriptRoot 'MyauMappings.java') (Join-Path $PSScriptRoot 'MyauHud.java') (Join-Path $PSScriptRoot 'MyauTargetHud.java') (Join-Path $PSScriptRoot 'RavenTargetHud.java') (Join-Path $PSScriptRoot 'RavenClickGui.java') (Join-Path $PSScriptRoot 'RavenBedPlates.java') (Join-Path $PSScriptRoot 'RavenHud.java') (Join-Path $PSScriptRoot 'RavenPlayerEsp.java')
 if($LASTEXITCODE -ne 0){throw 'TargetHUD Java compilation failed'}
 $header=New-Object Text.StringBuilder
 $files=Get-ChildItem -LiteralPath (Join-Path $classes 'local\slinky\targethud') -Filter '*.class' -File | Sort-Object Name

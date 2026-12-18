@@ -1,9 +1,14 @@
 // GUI: module cards - header, settings body, per-card open/close animation.
 #include "slinky/engine.h"
+#include "slinky/myau_style.h"
 #include "slinky/gui_state.h"
 FN(void, close_popup, (void *x));
 extern "C" void close_popup_now(void *x) { close_popup(x); }
-extern "C" void reset_drag_state(GuiState *gui) { gui->input_mode = 0; gui->click_capture = 0; }
+extern "C" void reset_drag_state(GuiState *gui) {
+    gui->input_mode = 0;
+    gui->click_capture = 0;
+    gui->numeric_drag_enabled = 0;
+}
 
 struct R16f { float x, y, w, h; };
 struct V4f { float x, y, z, w; };
@@ -58,6 +63,10 @@ extern "C" const float gui_cards_column_width, gui_card_background_grey_level, r
     rect_extent_5_in_gui_cards_a, rect_extent_neg_40, rect_extent_40, colour_level_0_6_in_gui_cards, colour_level_0_733333, offset_9_22337e18;
 extern "C" const double divisor_0_05_in_gui_cards;
 static inline __attribute__((always_inline)) V4f grey12(float k) { return nvg_rgba_f(k, k, k, 1.0f); }
+// Picking modules for the priority list (module_priority.cpp): the card takes the click, and shows if it is listed.
+FN(bool, priority_card_pick, (GuiState *gui, void *module, R16f card, V4f *background, float *alpha));
+FN(void, nvg_Save, (void *nvg));
+FN(void, nvg_Restore, (void *nvg));
 extern "C" void draw_module_cards(GuiState *gui, WinA *window, Mgr2 *mgr, unsigned cat, float dt) {
     void *nvg = window->ig;
     choose_columns(gui, gui_cards_column_width);
@@ -75,6 +84,12 @@ extern "C" void draw_module_cards(GuiState *gui, WinA *window, Mgr2 *mgr, unsign
         volatile float ck = gui_card_background_grey_level;
         cc.x = cc.y = cc.z = ck;
         cc.w = 1.0f;
+        float pick_alpha = 1.0f;
+        bool picking = priority_card_pick(gui, module, card, &cc, &pick_alpha);
+        if (picking) {
+            nvg_Save(nvg);
+            if (pick_alpha < 1.0f) nvg_GlobalAlpha(nvg, pick_alpha);
+        }
         nvg_FillColor(nvg, &cc);
         draw_rect_rounded(window, &card, row_height_20_in_gui_cards);
         R16f inner = card;
@@ -102,7 +117,10 @@ extern "C" void draw_module_cards(GuiState *gui, WinA *window, Mgr2 *mgr, unsign
             R16f tg = make_rect(hdr.x + hdr.w + rect_extent_neg_40, hdr.y, rect_extent_40, hdr.h);
             unsigned char on = module->enabled;
             draw_animated_description(gui, window, &tg, module->anim, &on);
-            if (on != module->enabled) queue_module_toggle(mgr, module, on);
+            if (on != module->enabled) {
+                myau_mark_toggle(module, on, MYAU_TOGGLE_CLICK);
+                queue_module_toggle(mgr, module, on);
+            }
         }
         if (gui->card_layout_mode == 0) {
             R16f d = add_cell(gui, row_height_20_in_gui_cards);
@@ -117,6 +135,7 @@ extern "C" void draw_module_cards(GuiState *gui, WinA *window, Mgr2 *mgr, unsign
         float target = (float)u;
         if (module->height != 0.0f) target = lerp_clamped_float(module->height, target, speed);
         module->height = target;
+        if (picking) nvg_Restore(nvg);
     }
 }
 extern "C" unsigned char is_unload_requested(GuiState *gui) { return (unsigned char)gui->unload_requested; }

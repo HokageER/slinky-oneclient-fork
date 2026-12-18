@@ -1,6 +1,7 @@
 // 0x7000: Java native entry points (SlinkyHooks13): wrap the JNIEnv in a Jvm handle and forward
 #include "slinky/engine.h"
 #include "slinky/jids.h"
+#include "slinky/myau_style.h"
 extern "C" JIds *java_natives_world_cached_jni_ids;
 extern "C" void slinky_logf(const char *fmt, ...);
 extern "C" char *ptr_to_frame_module_settings;   // -> module settings block
@@ -152,13 +153,10 @@ FN(double, time_now, ());
 FN(int, display_width, (Jvm *jvm));
 FN(int, display_height, (Jvm *jvm));
 FN(unsigned char, is_event_handled, (void *mgr, int type));
-FN(unsigned char, resize_render_target, (void *gui, int w, int h));
+FN(void, resize_render_target, (void *gui, int w, int h));
 FN(double, gui_get_scale_entry, ());
 FN(void, set_render_scale, (void *gui, double t));
-FN(void, begin_frame_framebuffer, (void *gui, double t));
-FN(void, clear_frame, (void *gui));
 FN(void, begin_frame, (void *gui, double t));
-FN(void, draw_framebuffer_texture_over_screen, (void *gui));
 FN(void, end_frame, (void *gui));
 FN(unsigned char, has_queued_modules, (void *mgr));
 FN(void, apply_module_toggles, (HCtx *ctx));
@@ -169,7 +167,9 @@ FN(int, save_settings, (void *module_manager, void *profile_list));
 FN(int, autosave_latest_settings, (void *module_manager, void *profile_list));
 FN(void, targethud_sync, (Jvm *jvm));
 FN(void, targethud_render, (Jvm *jvm, jobject minecraft));
+FN(void, myau_frame, (Jvm *jvm, void *minecraft, double now));
 FN(void, targethud_packet, (Jvm *jvm, jobject packet));
+FN(void, raven_click_gui_frame, (Jvm *jvm, void *minecraft, int width, int height, double now));
 FN(void, queue_module_toggle, (void *module_manager, void *module, unsigned char enabled));
 struct Pair16 { long long a, b; };
 FN(int, unregister_channel_class, (Jvm *jvm, Pair16 *p));
@@ -183,10 +183,9 @@ typedef void (*GlPushAttrib)(unsigned);
 typedef void (*GlPopAttrib)();
 extern "C" GlPushAttrib *ptr_to_pGlPushAttrib;
 extern "C" GlPopAttrib *ptr_to_pGlPopAttrib;
-extern "C" const double threshold_0_00833333;
 extern "C" double frame_start_time;
-extern "C" unsigned char frame_prev_module_state, frame_input_flag, frame_repass_needed, frame_spinlock, java_natives_frame_client_shutting_down_natives_check;
-extern "C" int frame_resize_cooldown, render_target_width, render_target_height;
+extern "C" unsigned char frame_prev_module_state, frame_spinlock, java_natives_frame_client_shutting_down_natives_check;
+extern "C" int render_target_width, render_target_height;
 extern "C" void *java_natives_frame_module_key_binds_key_module, *frame_render_target, *init_our_module_handle;
 extern "C" Pair16 init_slinkychannelhandler_class_constructor;
 struct ModEnt { char padding_00[0x1e8]; void (*on_shutdown)(HEvent *); };
@@ -225,50 +224,34 @@ extern "C" void hook_update_display(JNIEnv *env) {
     int H = display_height(&jvm);
     if (0.0 > frame_start_time) frame_start_time = now;
 
+    myau_frame(&jvm, minecraft, now);
+
     if (frame_render_target && !is_event_handled(java_natives_world_module_manager, 0xa)) {
         render_target_width = W;
         render_target_height = H;
-        if (resize_render_target(frame_render_target, W, H)) {
-            frame_resize_cooldown = 0xa;
-        } else if (frame_resize_cooldown > 0) {
-            frame_resize_cooldown = frame_resize_cooldown - 1;
-        }
-        void *gui = frame_render_target;
-        set_render_scale(gui, gui_get_scale_entry());
-        double dt = now - frame_start_time;
-        if (dt > threshold_0_00833333) {
-            float fdt = (float)dt;
-            GuiEvent e = {};
-            e.type = 9;
-            e.ctx = &ctx;
-            e.dt = fdt;
-            dispatch_event(java_natives_world_module_manager, (HEvent *)&e);
-            int flags = e.flags;
-            frame_input_flag = flags & 1;
+        resize_render_target(frame_render_target, W, H);
+        set_render_scale(frame_render_target, gui_get_scale_entry());
+        float fdt = (float)(now - frame_start_time);
+        frame_start_time = now;
+        GuiEvent e = {};
+        e.type = 9;
+        e.ctx = &ctx;
+        e.dt = fdt;
+        dispatch_event(java_natives_world_module_manager, (HEvent *)&e);
 
-            if (flags & 1) {
-                if ((flags & 2) || frame_repass_needed || frame_resize_cooldown > 0) {
-                    unsigned char again = (unsigned)(flags & 2) >> 1;
-                    (*ptr_to_pGlPushAttrib)(0xffffffff);
-                    begin_frame_framebuffer(frame_render_target, now);
-                    GuiEvent2 e2 = {0xa, &ctx, frame_render_target, fdt, {}};
-                    dispatch_event(java_natives_world_module_manager, (HEvent *)&e2);
-
-                    clear_frame(frame_render_target);
-                    (*ptr_to_pGlPopAttrib)();
-                    frame_repass_needed = again;
-                }
-            }
-            frame_start_time = now;
-        }
-        if (frame_input_flag) {
+        // Draw straight into the framebuffer the game has bound, every frame. This used to go through an
+        // offscreen NanoVG framebuffer, but nvgluBindFramebuffer(0) does not bind the screen: it binds
+        // whatever was bound the first time it was called, for the rest of the process. Once OneClient had
+        // one of its own framebuffers bound at that moment, every later frame landed in that buffer, which
+        // is not cleared per frame, so the translucent GUI backdrop stacked up to solid black. Do not bind
+        // framebuffers here: Pylon (WindowAlpha) tracks the binding from Java and cannot see native binds.
+        if (e.flags & 1) {
             (*ptr_to_pGlPushAttrib)(0xffffffff);
             begin_frame(frame_render_target, now);
-            draw_framebuffer_texture_over_screen(frame_render_target);
+            GuiEvent2 e2 = {0xa, &ctx, frame_render_target, fdt, {}};
+            dispatch_event(java_natives_world_module_manager, (HEvent *)&e2);
             end_frame(frame_render_target);
             (*ptr_to_pGlPopAttrib)();
-        } else {
-            frame_repass_needed = 1;
         }
     }
     // Called every frame, not only when something is queued: a batch that was applied on the
@@ -279,6 +262,7 @@ extern "C" void hook_update_display(JNIEnv *env) {
     frame_spinlock = 0;
     targethud_sync(&jvm);
     targethud_render(&jvm,(jobject)minecraft);
+    raven_click_gui_frame(&jvm, minecraft, W, H, now);   // last: the GUI covers the HUDs
     tick_modules(&ctx, timer, now);
     tick_netty(&jvm);
     static double last_latest_save;
@@ -379,9 +363,11 @@ extern "C" unsigned char on_profile_bind(const char *name, int key, bool down) {
 // module bind pressed (hold mode: enabled while the key is down; otherwise toggles on press)
 extern "C" unsigned char on_module_bind(char *mod, int key, bool down) {
     if (mod[0x20] == 1) {
+        myau_mark_toggle(mod, down, MYAU_TOGGLE_KEY);
         queue_module_toggle(java_natives_world_module_manager, mod, down);
         mod[0x21] = down;
     } else if (down) {
+        myau_mark_toggle(mod, mod[0x14] ^ 1, MYAU_TOGGLE_KEY);
         queue_module_toggle(java_natives_world_module_manager, mod, mod[0x14] ^ 1);
     }
     return 1;

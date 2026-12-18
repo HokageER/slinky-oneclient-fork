@@ -4,6 +4,7 @@
 // implementation: src/logic/visual/notifications.cpp
 #pragma once
 #include "slinky/api.h"
+#include "slinky/myau_style.h"
 
 S(str_hide_if); // "Hide if"
 S(str_visible_mod_categories); // "Visible mod categories"
@@ -26,6 +27,7 @@ D(notifications_show_utility_setting); // setting bool "show_utility"
 D(notifications_hide_ingame_setting); // setting bool "hide_ingame"
 
 extern "C" void notifications_gui(void *gui, void *window) {
+    if (myau_notifications_gui(gui, window)) return;
     W_label(gui, window, str_hide_if);
     W_bool(window, gui, notifications_hide_ingame_setting);
     W_bool(window, gui, notifications_hide_hold_notifs_setting);
@@ -39,6 +41,7 @@ extern "C" void notifications_gui(void *gui, void *window) {
 }
 
 extern "C" void notifications_register(void *module) {
+    myau_notifications_register(module);
     R_bool(module, str_hide_ingame, notifications_hide_ingame_setting);
     R_bool(module, str_hide_hold_notifs, notifications_hide_hold_notifs_setting);
     R_bool(module, str_hide_bind_only, notifications_hide_bind_only_setting);

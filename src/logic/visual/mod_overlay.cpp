@@ -14,6 +14,7 @@
 //   mod_overlay_render               every frame: animate, measure, sort and draw
 //   mod_overlay_append_entry         add an entry (lowercasing is done inline here)
 #include "slinky/engine.h"
+#include "slinky/myau_style.h"
 
 struct Module {
     const char *name;
@@ -92,7 +93,7 @@ static inline __attribute__((always_inline)) char lower(char ch) {
     return ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch;
 }
 
-static bool category_shown(int cat) {
+extern "C" bool mod_overlay_category_shown(int cat) {
     switch (cat) {
     case 0: return mod_overlay_show_per_category;
     case 1: return mod_overlay_show_per_category_second;
@@ -108,7 +109,7 @@ static bool shown(Module *module) {
         return false;
     if (mod_overlay_require_bound_value == 1 && !module->key)
         return false;
-    return category_shown(module->category);
+    return mod_overlay_category_shown(module->category);
 }
 
 static Entry *find(Module *module) {
@@ -230,6 +231,7 @@ extern "C" void mod_overlay_module_toggled(ToggleEvt *h) {
 }
 
 extern "C" void mod_overlay_render(RenderEvt *h) {
+    if (overlay_replaced()) return;                       // drawn by myau_frame instead
     Ui *window = h->ui;
     void *nvg = window->dl;
     nvg_FontSize(nvg, mod_overlay_font_scale);

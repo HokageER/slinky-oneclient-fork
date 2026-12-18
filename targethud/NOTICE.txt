@@ -5,3 +5,28 @@ Original GPLv3 license is in OPENMYAU-LICENSE. The TargetHUD source snapshot is 
 Changes: Slinky module controls and persistence; Java reflection for MCP/SRG/Badlion mappings; native outgoing attack-packet selection and direct HUD rendering instead of Myau KillAura and event-bus dependencies.
 Visual -> Target HUD. Enable Preview in chat and open chat to preview the layout.
 Position X/Y choose anchors; Offset X/Y and Scale adjust placement. Targets remain visible for 1.5 seconds after an attack, as in the original manual-target path.
+
+Myau style for Mod Overlay and Notifications.
+MyauHud.java is adapted from module/modules/HUD.java, module/ModuleManager.java and util/SoundUtil.java; settings and message wording in src/logic/visual/myau_style.cpp also follow config/Config.java and command/commands/FriendCommand.java (OpenMyau commit 5ee5240, GPLv3).
+Changes: the module list and settings come from Slinky; drawn at the end of the frame and left out while a screen other than chat is open; no chat-command outline, because Slinky has no Myau commands; chat lines start with [Slinky].
+
+Raven styles for Target HUD.
+RavenTargetHud.java and src/logic/visual/raven_target_hud.cpp are adapted from Raven B4 (original by Chef), as restored in OpenB4: https://github.com/zyq2012zyq/OpenB4-UI-ScriptFix (commit 6f27edc), module/render/TargetHudModule.java, gui/TargetHudEditor.java, module/combat/KillAuraModule.java and util/*.
+That repository states no open source license; rights to the original code remain with its authors.
+Changes: shows the entity attacked last instead of KillAura's target; "Edit position" drags the HUD while the chat is open instead of opening a separate screen; the blur copies the framebuffer that is bound when the HUD is drawn; Raven's global options (default theme Frost, time multiplier 0.5, no hearts) are fixed at their defaults.
+
+Raven style for the GUI module.
+RavenClickGui.java and src/logic/visual/raven_click_gui.cpp are adapted from the same OpenB4 commit: gui/{ClickGui,CategoryComponent,ModuleComponent,SliderComponent,ButtonComponent,BindComponent,Watermark}.java, module/GuiModule.java and util/{RenderUtils,Animation,Blur}.java. The licensing note above applies here too.
+Changes: the modules, settings, binds and profiles are Slinky's; layout and input are native, Java only draws; panel positions are always saved when the GUI closes; "Reset positions", colour, range and list settings, typed slider values and click-again confirmations are additions; Lite mode, the command line and Raven's HUD editor are left out; the watermark shows no user id and names Slinky.
+
+Bed Plates module.
+RavenBedPlates.java and src/logic/visual/bed_plates.cpp are adapted from the same OpenB4 commit: module/render/BedESPModule.java ("Covering blocks", the bed box and the beam) and util/{BlockUtils,Render3D,RenderUtils,Theme}.java. The licensing note above applies here too.
+Changes: a module of its own with the plate on from the start and a switch for the box; beds are found by reading the chunks' block arrays over a few ticks; the options that need Raven's Hypixel detection (own bed, lobby, Optimize for Bed Wars) are left out; the plate doubles with any zoom, not only OptiFine's.
+
+Raven style for Mod Overlay.
+RavenHud.java and src/logic/visual/raven_overlay.cpp are adapted from the same OpenB4 commit: module/{HudModule,Module}.java, gui/HudPositionEditor.java and util/Theme.java. The licensing note above applies here too.
+Changes: the modules, their names and infos are Slinky's, filtered by Slinky's visible categories; "Edit position" drags the list while the chat is open; Offset X counts from the right edge when the list is aligned right; Raven's closet and script filters are left out.
+
+Raven style for Player ESP.
+RavenPlayerEsp.java and src/logic/visual/raven_player_esp.cpp are adapted from the same OpenB4 commit: module/render/PlayerESPModule.java, client/RenderDispatcher.java and util/{Render3D,RenderUtils,EspShaders,GlowShader,ShaderSources,Strings,Theme}.java. The licensing note above applies here too.
+Changes: Slinky's bot detection replaces Raven's Hypixel BotCheck; "Disable in lobby" is left out; name tags are kept out of the outline mask by hiding the GUI while the mask is drawn; the mask and glow use the framebuffer that is bound when the world pass runs.
